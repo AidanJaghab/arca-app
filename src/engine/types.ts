@@ -37,6 +37,7 @@ export type Session = {
   exercises: LoggedExercise[];
   focus?: string;
   gym?: string;
+  updatedAt?: string;
 };
 
 export type RepRange = [number, number];

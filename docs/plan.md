@@ -40,7 +40,7 @@ See `docs/competitors.md`.
 - Exercise notes that reappear next time (seat height, grip)
 - Edit or delete a logged set
 
-## 4. Accounts and sync
+## 4. Accounts and sync (code done, needs Supabase project: see docs/accounts-setup.md)
 
 - Supabase project, email and Apple sign-in
 - Sessions stored in Supabase, logged offline first and synced later

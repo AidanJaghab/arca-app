@@ -54,6 +54,11 @@ export default function Chat() {
       <Stack.Screen
         options={{
           title: 'Arca',
+          headerLeft: () => (
+            <Link href="/profile" style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>
+              Profile
+            </Link>
+          ),
           headerRight: () => (
             <Link href="/history" style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>
               History
