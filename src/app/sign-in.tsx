@@ -62,19 +62,26 @@ export default function SignIn() {
             />
           )}
 
-          <Pressable
-            onPress={() => run(auth.signInWithGoogle)}
-            disabled={busy}
-            style={({ pressed }) => [styles.secondary, { borderColor: c.border, backgroundColor: pressed ? c.card : c.bg }]}>
-            <Text style={[styles.google, { color: c.text }]}>G</Text>
-            <Text style={[styles.secondaryText, { color: c.text }]}>Continue with Google</Text>
-          </Pressable>
+          {auth.googleEnabled && (
+            <Pressable
+              onPress={() => run(auth.signInWithGoogle)}
+              disabled={busy}
+              style={({ pressed }) => [
+                styles.secondary,
+                { borderColor: c.border, backgroundColor: pressed ? c.card : c.bg },
+              ]}>
+              <Text style={[styles.google, { color: c.text }]}>G</Text>
+              <Text style={[styles.secondaryText, { color: c.text }]}>Continue with Google</Text>
+            </Pressable>
+          )}
 
-          <View style={styles.divider}>
-            <View style={[styles.line, { backgroundColor: c.border }]} />
-            <Text style={{ color: c.muted }}>or</Text>
-            <View style={[styles.line, { backgroundColor: c.border }]} />
-          </View>
+          {(auth.appleAvailable || auth.googleEnabled) && (
+            <View style={styles.divider}>
+              <View style={[styles.line, { backgroundColor: c.border }]} />
+              <Text style={{ color: c.muted }}>or</Text>
+              <View style={[styles.line, { backgroundColor: c.border }]} />
+            </View>
+          )}
 
           <TextInput
             value={email}
@@ -99,7 +106,9 @@ export default function SignIn() {
           />
 
           <Pressable
-            onPress={() => run(() => (mode === 'sign-in' ? auth.signIn(email, password) : auth.signUp(email, password)))}
+            onPress={() =>
+              run(() => (mode === 'sign-in' ? auth.signIn(email, password) : auth.signUp(email, password)))
+            }
             disabled={!canSubmit}
             style={[styles.primary, { backgroundColor: c.accent, opacity: canSubmit ? 1 : 0.4 }]}>
             {busy ? (
@@ -121,7 +130,9 @@ export default function SignIn() {
             </Pressable>
             {mode === 'sign-in' && (
               <Pressable
-                onPress={() => (validEmail ? run(() => auth.resetPassword(email)) : setNote('Enter your email first.'))}>
+                onPress={() =>
+                  validEmail ? run(() => auth.resetPassword(email)) : setNote('Enter your email first.')
+                }>
                 <Text style={{ color: c.muted }}>Forgot password?</Text>
               </Pressable>
             )}
@@ -138,7 +149,15 @@ const styles = StyleSheet.create({
   logo: { fontSize: 44, fontWeight: '800', letterSpacing: -1 },
   tagline: { fontSize: 16 },
   apple: { height: 50, width: '100%' },
-  secondary: { height: 50, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  secondary: {
+    height: 50,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
   google: { fontSize: 18, fontWeight: '800' },
   secondaryText: { fontSize: 17, fontWeight: '600' },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8 },

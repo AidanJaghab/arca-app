@@ -16,6 +16,7 @@ type Auth = {
   ready: boolean;
   user: User | null;
   appleAvailable: boolean;
+  googleEnabled: boolean;
   signIn: (email: string, password: string) => Promise<Result>;
   signUp: (email: string, password: string) => Promise<Result>;
   resetPassword: (email: string) => Promise<Result>;
@@ -33,6 +34,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [ready, setReady] = useState(!cloudConfigured);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [providers, setProviders] = useState<{ apple: boolean; google: boolean }>({ apple: false, google: false });
+
+  useEffect(() => {
+    const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const key = process.env.EXPO_PUBLIC_SUPABASE_KEY;
+    if (!cloudConfigured || !url || !key) return;
+    fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
+      .then((r) => r.json())
+      .then((s) => setProviders({ apple: Boolean(s?.external?.apple), google: Boolean(s?.external?.google) }))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -56,7 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       configured: cloudConfigured,
       ready,
       user: session?.user ?? null,
-      appleAvailable,
+      appleAvailable: appleAvailable && providers.apple,
+      googleEnabled: providers.google,
       signIn: async (email, password) => {
         if (!supabase) return 'Accounts are not set up yet.';
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -122,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null;
       },
     }),
-    [ready, session, appleAvailable],
+    [ready, session, appleAvailable, providers],
   );
 
   return <Context.Provider value={auth}>{children}</Context.Provider>;

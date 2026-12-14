@@ -39,3 +39,6 @@ $$;
 
 revoke execute on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
+
+grant select, insert, update, delete on public.workouts to authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
