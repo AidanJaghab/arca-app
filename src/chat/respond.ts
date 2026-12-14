@@ -1,9 +1,10 @@
-import { isPR, planDay, planSession, platesPerSide, priorBest, restSeconds } from '@/engine/coach';
+import { isPR, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
 import { parseMessage } from '@/engine/parse';
-import { DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS } from '@/engine/program';
+import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS } from '@/engine/program';
 import type { Area, DayType, Prescription, Session } from '@/engine/types';
+import { getUnit, shown, shownLoad, toLb, weightText } from '@/engine/units';
 import type { ChatAction, ChatMessage, useStore } from '@/storage/sessions';
 
 type Store = ReturnType<typeof useStore>;
@@ -35,16 +36,20 @@ function repChoices(p: Prescription, weight: number | null): ChatAction[] {
   if (weight === null) return [];
   const [lo, hi] = p.repRange;
   const reps = [...new Set([lo, Math.round((lo + hi) / 2), hi])];
-  const w = weight === 0 ? 'bw' : `${weight}`;
-  return reps.map((r) => ({ label: `${weight === 0 ? 'BW' : weight} x ${r}`, send: `${w}x${r}` }));
+  const w = weight === 0 ? 'bw' : `${shownLoad(weight)}`;
+  return reps.map((r) => ({ label: `${weight === 0 ? 'BW' : shownLoad(weight)} x ${r}`, send: `${w}x${r}` }));
 }
 
 function exercisePrompt(p: Prescription, session: Session, lead = ''): Reply {
   const done = setsLogged(session, p.anchor.name);
   const progress = done > 0 ? ` (${done}/${targetSets(p)})` : '';
   const why = p.source || p.basis === 'new_gym' ? [{ label: 'Why?', send: 'why' }] : [];
+  const warm =
+    done === 0 && p.anchor.role === 'primary' && p.loadLb !== null && p.loadLb > 0
+      ? [{ label: 'Warm-up', send: 'warmup' }]
+      : [];
   return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}`, {
-    actions: [...repChoices(p, p.loadLb), ...why, { label: 'Next exercise', send: 'next' }],
+    actions: [...repChoices(p, p.loadLb), ...warm, ...why, { label: 'Next exercise', send: 'next' }],
   });
 }
 
@@ -87,19 +92,27 @@ export function respond(input: string, store: Store): Response {
       if (!current) return only(arca('All exercises done.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
 
       const set = {
-        weightLb: intent.weightLb,
+        weightLb: intent.weightLb === 0 ? 0 : toLb(intent.weightLb),
         reps: intent.reps,
         rir: intent.rir,
         note: intent.note,
         loggedAt: new Date().toISOString(),
+        ...(intent.warmup ? { type: 'warmup' as const } : {}),
       };
+      if (intent.warmup) {
+        store.logSet(open.id, current.anchor.name, set);
+        return only(arca(`${current.anchor.name} ${setText(set)}`));
+      }
       const before = priorBest(store.readSessions(), current.anchor.name, set.loggedAt);
       const updated = store.logSet(open.id, current.anchor.name, set);
       const pr = before && isPR(store.readSessions(), current.anchor.name, set) ? `\nNew PR. Beat ${setText(before)}.` : '';
       const count = setsLogged(updated, current.anchor.name);
       const target = targetSets(current);
       const logged = `${current.anchor.name} ${setText(set)} (${count}/${target})${pr}`;
-      const rest = { seconds: restSeconds(current), exercise: current.anchor.name };
+      const rest = {
+        seconds: Math.round(restSeconds(current) * (store.readSettings().restScale ?? 1)),
+        exercise: current.anchor.name,
+      };
 
       if (count < target) {
         return {
@@ -181,12 +194,37 @@ export function respond(input: string, store: Store): Response {
       return only(arca(`${current.anchor.name}: ${current.reason}${from}`));
     }
 
+    case 'warmup': {
+      if (!open) return only(noWorkout());
+      const current = currentPrescription(plan(open), open);
+      if (!current) return only(arca('No lift in progress.'));
+      if (current.loadLb === null || current.loadLb === 0) {
+        return only(arca(`${current.anchor.name}: start light and add weight each set of 5 until it feels like you have 2 reps left.`));
+      }
+      const ramp = warmupRamp(current.loadLb, BARBELL.has(current.anchor.name));
+      const lines = ramp.map((r) => `${shownLoad(r.weightLb)} x ${r.reps}`).join(', ');
+      return only(arca(`${current.anchor.name} warm-up to ${weightText(current.loadLb, true)}: ${lines}. Log each with w first, like w ${shownLoad(ramp[0].weightLb)}x${ramp[0].reps}.`, {
+        actions: ramp.map((r) => ({ label: `w ${shownLoad(r.weightLb)} x ${r.reps}`, send: `w ${shownLoad(r.weightLb)}x${r.reps}` })),
+      }));
+    }
+
+    case 'bodyweight': {
+      const lb = toLb(intent.value);
+      const previous = store.readSettings().bodyweights?.at(-1);
+      store.logBodyweight(lb);
+      const change = previous ? shown(lb) - shown(previous.lb) : 0;
+      const delta = previous ? ` (${change >= 0 ? '+' : ''}${Math.round(change * 10) / 10} since last time)` : '';
+      return only(arca(`Bodyweight ${shown(lb)} ${getUnit()} saved${delta}.`));
+    }
+
     case 'plates': {
-      const result = platesPerSide(intent.total, intent.bar);
-      if (!result) return only(arca(`${intent.total} lb is lighter than a ${intent.bar} lb bar.`));
+      const unit = getUnit();
+      const bar = intent.bar ?? (unit === 'kg' ? 20 : 45);
+      const result = platesPerSide(intent.total, bar);
+      if (!result) return only(arca(`${intent.total} ${unit} is lighter than a ${bar} ${unit} bar.`));
       const side = result.plates.length > 0 ? `${result.plates.join(' + ')} each side` : 'just the bar';
-      const short = result.leftover > 0 ? ` (${result.leftover} lb short, no plate that small)` : '';
-      return only(arca(`${intent.total} lb on a ${intent.bar} lb bar: ${side}${short}`));
+      const short = result.leftover > 0 ? ` (${result.leftover} ${unit} short, no plate that small)` : '';
+      return only(arca(`${intent.total} ${unit} on a ${bar} ${unit} bar: ${side}${short}`));
     }
 
     case 'injury': {
@@ -258,7 +296,8 @@ export function respond(input: string, store: Store): Response {
           'Days: push, pull 1, pull 2, shoulders, legs',
           'Sets: 225x5 · 225x5 2 left · bw x 10 · curl 30x12 · 185x8 note: seat 4',
           'Switch lift: say its name, like lat pulldown',
-          'why · plates 225 · gym Equinox · my shoulder hurts · shoulder is better',
+          'Warm-up sets: w 135x5 · warmup',
+          'why · plates 225 · gym Equinox · weigh 182 · my shoulder hurts · shoulder is better',
           'next · undo · done · discard',
         ].join('\n'),
       ));
