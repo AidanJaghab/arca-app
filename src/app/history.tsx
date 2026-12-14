@@ -2,11 +2,12 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { usePalette } from '@/components/theme';
 import { DAY_LABELS, EMPHASIS_LABELS } from '@/engine/program';
-import { useSessions } from '@/storage/sessions';
+import { setText } from '@/engine/format';
+import { useStore } from '@/storage/sessions';
 
 export default function History() {
   const c = usePalette();
-  const done = useSessions().sessions.filter((s) => s.status === 'completed');
+  const done = useStore().sessions.filter((s) => s.status === 'completed');
 
   return (
     <FlatList
@@ -22,7 +23,7 @@ export default function History() {
           <Text style={{ color: c.muted }}>{new Date(item.date).toLocaleDateString()}</Text>
           {item.exercises.map((e) => (
             <Text key={e.name} style={{ color: c.text }}>
-              {e.name}: {e.sets.map((s) => `${s.weightLb}x${s.reps}`).join(', ')}
+              {e.name}: {e.sets.map(setText).join(', ')}
             </Text>
           ))}
         </View>

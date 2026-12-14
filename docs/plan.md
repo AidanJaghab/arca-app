@@ -12,43 +12,52 @@ Build one milestone at a time. Each one must work on a real phone, and pass type
 - Data saved on the phone
 - Coaching engine in `src/engine` with tests
 
-## 2. In-workout tools
+## 2. Chat interface (done)
+
+- The home screen is a chat: name a day or ask what's today
+- The workout appears as a live card inside the chat
+- Log sets by typing (225x5, 225 for 5, 2 left, bw x 8, note: seat 4) or tapping a suggested set
+- next, undo, done and discard commands
+- Parsing runs on the phone, no AI and no cost
+- Free-form questions get an honest "not yet" until milestone 6
+
+## 3. In-workout tools
 
 - Rest timer that starts after each logged set
 - Warmup ramp and plate calculator for barbell lifts
 - Exercise notes that reappear next time (seat height, grip)
 - Edit or delete a logged set
 
-## 3. Accounts and sync
+## 4. Accounts and sync
 
 - Supabase project, email and Apple sign-in
 - Sessions stored in Supabase, logged offline first and synced later
 - Row level security so users only see their own data
 
-## 4. Gym profiles
+## 5. Gym profiles
 
 - Equipment list per gym
 - Swap an exercise for one with the same movement pattern
 - A swapped or new machine needs a calibration set, never an old baseline
 
-## 5. AI coach
+## 6. AI coach
 
 - Supabase Edge Function calls the Claude API, the key never ships in the app
 - Engine output is passed in as context, the model never picks loads on its own
 - "Why this weight" line on each prescription
 - Free cap on coach messages, spend limit set in the Anthropic Console
 
-## 6. Progress
+## 7. Progress
 
 - History detail, PRs, estimated 1RM trend per lift
 - Weekly hard sets per muscle group against a target
 
-## 7. Beta
+## 8. Beta
 
 - EAS builds, TestFlight and Google Play internal testing
 - App icon, name, store screenshots, privacy policy
 
-## 8. Launch extras
+## 9. Launch extras
 
 - Subscriptions and paywall
 - Instagram share card

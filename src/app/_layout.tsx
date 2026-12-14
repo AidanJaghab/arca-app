@@ -17,7 +17,6 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: c.bg },
         }}>
         <Stack.Screen name="index" options={{ title: 'Arca' }} />
-        <Stack.Screen name="workout/[dayType]" options={{ title: 'Workout' }} />
         <Stack.Screen name="history" options={{ title: 'History' }} />
       </Stack>
     </SessionsProvider>

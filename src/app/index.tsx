@@ -1,68 +1,139 @@
-import { Link, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Link, Stack } from 'expo-router';
+import { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
+import { GREETING, respond } from '@/chat/respond';
 import { usePalette } from '@/components/theme';
-import { planDay } from '@/engine/coach';
-import { DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS, TEMPLATES } from '@/engine/program';
-import { useSessions } from '@/storage/sessions';
+import { WorkoutCard } from '@/components/workout-card';
+import { planSession } from '@/engine/coach';
+import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
+import { targetLine } from '@/engine/format';
+import { useStore, type ChatMessage } from '@/storage/sessions';
 
-export default function Home() {
+export default function Chat() {
   const c = usePalette();
-  const { ready, sessions } = useSessions();
+  const store = useStore();
+  const [draft, setDraft] = useState('');
+  const list = useRef<FlatList<ChatMessage>>(null);
 
-  if (!ready) return <ActivityIndicator style={{ marginTop: 48 }} />;
+  if (!store.ready) return <ActivityIndicator style={{ marginTop: 48 }} />;
 
-  const open = sessions.find((s) => s.status === 'in_progress');
+  const messages: ChatMessage[] = store.messages.length > 0 ? store.messages : [{ ...GREETING, id: 'greeting' }];
+  const lastArca = [...messages].reverse().find((m) => m.from === 'arca');
+  const open = store.sessions.find((s) => s.status === 'in_progress');
+  const current = open ? currentPrescription(planSession(open, store.sessions), open) : null;
+
+  const send = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const intro = store.messages.length === 0 ? [GREETING] : [];
+    const replies = respond(clean, store);
+    store.addMessages([...intro, { from: 'user', text: clean }, ...replies]);
+    setDraft('');
+    setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
+  };
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text style={[styles.lead, { color: c.muted }]}>Pick today&apos;s day. Arca shows what&apos;s due.</Text>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
+      <Stack.Screen
+        options={{
+          title: 'Arca',
+          headerRight: () => (
+            <Link href="/history" style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>
+              History
+            </Link>
+          ),
+        }}
+      />
+      <FlatList
+        ref={list}
+        data={messages}
+        keyExtractor={(m) => m.id}
+        contentContainerStyle={styles.list}
+        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        keyboardShouldPersistTaps="handled"
+        renderItem={({ item }) => {
+          const mine = item.from === 'user';
+          const session = item.card ? store.sessions.find((s) => s.id === item.card?.sessionId) : undefined;
+          return (
+            <View style={[styles.message, mine ? styles.mine : styles.theirs]}>
+              <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
+                <Text style={[styles.text, { color: mine ? c.accentText : c.text }]}>{item.text}</Text>
+              </View>
+              {session && <WorkoutCard session={session} sessions={store.sessions} />}
+              {item === lastArca && item.actions && item.actions.length > 0 && (
+                <View style={styles.actions}>
+                  {item.actions.map((a) => (
+                    <Pressable
+                      key={a.label}
+                      onPress={() => send(a.send)}
+                      style={({ pressed }) => [styles.action, { borderColor: c.accent, backgroundColor: pressed ? c.chip : c.bg }]}>
+                      <Text style={{ color: c.accent, fontWeight: '600' }}>{a.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          );
+        }}
+      />
 
-      {open && (
-        <Pressable
-          onPress={() => router.push(`/workout/${open.dayType}`)}
-          style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>
-          <Text style={[styles.title, { color: c.accentText }]}>Resume {DAY_LABELS[open.dayType]}</Text>
-          <Text style={{ color: c.accentText }}>Workout in progress</Text>
-        </Pressable>
+      {open && current && (
+        <View style={[styles.now, { backgroundColor: c.chip, borderColor: c.border }]}>
+          <Text style={{ color: c.accent, fontWeight: '700' }} numberOfLines={1}>
+            {current.anchor.name} · set {Math.min(setsLogged(open, current.anchor.name) + 1, targetSets(current))} of {targetSets(current)}
+          </Text>
+          <Text style={{ color: c.muted }} numberOfLines={1}>
+            {targetLine(current)}
+          </Text>
+        </View>
       )}
 
-      {DAY_TYPES.map((dayType) => {
-        const { emphasis } = planDay(dayType, sessions);
-        return (
-          <Pressable
-            key={dayType}
-            onPress={() => router.push(`/workout/${dayType}`)}
-            style={({ pressed }) => [
-              styles.card,
-              { backgroundColor: c.card, borderColor: c.border, opacity: pressed ? 0.7 : 1 },
-            ]}>
-            <View style={styles.row}>
-              <Text style={[styles.title, { color: c.text }]}>{DAY_LABELS[dayType]}</Text>
-              <Text style={[styles.chip, { backgroundColor: c.chip, color: c.accent }]}>
-                {EMPHASIS_LABELS[emphasis]}
-              </Text>
-            </View>
-            <Text style={{ color: c.muted }} numberOfLines={1}>
-              {TEMPLATES[dayType].map((a) => a.name).join(' · ')}
-            </Text>
-          </Pressable>
-        );
-      })}
-
-      <Link href="/history" style={[styles.link, { color: c.accent }]}>
-        View history
-      </Link>
-    </ScrollView>
+      <View style={[styles.inputBar, { borderColor: c.border, backgroundColor: c.bg }]}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={() => send(draft)}
+          placeholder={open ? 'Log a set, like 225x5' : 'Push, pull 1, legs, or what’s today?'}
+          placeholderTextColor={c.muted}
+          returnKeyType="send"
+          style={[styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
+        />
+        <Pressable
+          onPress={() => send(draft)}
+          disabled={!draft.trim()}
+          style={[styles.send, { backgroundColor: c.accent, opacity: draft.trim() ? 1 : 0.4 }]}>
+          <Text style={{ color: c.accentText, fontWeight: '700' }}>Send</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
-  lead: { fontSize: 15, marginBottom: 4 },
-  card: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 6 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  title: { fontSize: 18, fontWeight: '600', flexShrink: 1 },
-  chip: { fontSize: 13, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
-  link: { fontSize: 16, fontWeight: '600', textAlign: 'center', paddingVertical: 12 },
+  list: { padding: 14, gap: 12 },
+  message: { gap: 8, maxWidth: '100%' },
+  mine: { alignItems: 'flex-end' },
+  theirs: { alignItems: 'flex-start' },
+  bubble: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%' },
+  text: { fontSize: 16, lineHeight: 22 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  now: { borderTopWidth: 1, paddingHorizontal: 16, paddingVertical: 8 },
+  inputBar: { flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1 },
+  input: { flex: 1, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16 },
+  send: { borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
 });

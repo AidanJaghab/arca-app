@@ -20,12 +20,14 @@ Arca never invents a weight. Every prescription comes from a set the user actual
 - Rep ranges and load conversions follow `programming` rules ported from the aidan_fitness repo.
 - Progression is double progression: add reps within the range, then add load when every set hits the top of the range.
 
-## Core screens (v1)
+## Interface
 
-1. **Home:** the five day types, each showing which emphasis is due next.
-2. **Workout:** the day's exercises in order, each with its rep range and suggested load, or a calibration prompt when there is no history.
-3. **Log set:** weight, reps, reps in reserve and an optional note.
-4. **History:** past sessions, newest first.
+Arca is a chat. You type what you're training and it replies with the workout as a card inside the conversation. You log sets by typing them (225x5) or tapping a suggested set. Simple messages are understood on the phone for free. Only real questions go to the AI coach.
+
+Screens:
+
+1. **Chat:** the whole workout happens here, with a bar above the keyboard showing the current exercise and set.
+2. **History:** past sessions, newest first.
 
 ## Data
 
