@@ -7,6 +7,10 @@ export type Role = 'primary' | 'secondary' | 'isolation';
 export type Area = 'shoulder' | 'elbow' | 'wrist' | 'back' | 'hip' | 'knee' | 'ankle';
 
 export type Muscle =
+  | 'core'
+  | 'traps'
+  | 'forearms'
+  | 'adductors'
   | 'chest'
   | 'back'
   | 'shoulders'
@@ -49,6 +53,8 @@ export type Session = {
   status: 'in_progress' | 'completed';
   exercises: LoggedExercise[];
   focus?: string;
+  extras?: string[];
+  swaps?: Record<string, string>;
   gym?: string;
   updatedAt?: string;
   finishedAt?: string;

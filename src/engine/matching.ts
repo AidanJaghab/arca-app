@@ -8,3 +8,7 @@ export function matches(exercise: string, anchor: string): boolean {
     return new RegExp(` ${escape(stem)}s? `).test(hay);
   });
 }
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export const sameLift = (a: string, b: string) => norm(a) === norm(b);

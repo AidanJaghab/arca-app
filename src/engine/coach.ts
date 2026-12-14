@@ -1,4 +1,5 @@
-import { matches } from './matching';
+import { anchorByName } from './catalog';
+import { sameLift } from './matching';
 import {
   CALIBRATION_RANGES,
   CONVERSION,
@@ -42,7 +43,7 @@ export function lastActual(
     if (emphasis && s.emphasis !== emphasis) continue;
     for (const ex of s.exercises) {
       const sets = working(ex.sets);
-      if (matches(ex.name, anchorName) && sets.length > 0) {
+      if (sameLift(ex.name, anchorName) && sets.length > 0) {
         return { date: s.date, emphasis: s.emphasis, sets };
       }
     }
@@ -163,10 +164,21 @@ export function planDay(dayType: DayType, sessions: Session[], gym?: string, inj
 
 export function planSession(session: Session, sessions: Session[], injuries: Area[] = []) {
   const completed = completedOfType(sessions, session.dayType);
-  return withInjuries(
-    TEMPLATES[session.dayType].map((anchor) => prescribeAnchor(anchor, session.emphasis, completed, session.gym)),
-    injuries,
-  );
+  const everything = sessions.filter((s) => s.status === 'completed').sort((x, y) => y.date.localeCompare(x.date));
+  const swaps = session.swaps ?? {};
+  const template = TEMPLATES[session.dayType].map((anchor) => {
+    const swapped = swaps[anchor.name] ? anchorByName(swaps[anchor.name]) : null;
+    if (!swapped) return prescribeAnchor(anchor, session.emphasis, completed, session.gym);
+    const role = swapped.role === 'isolation' ? 'isolation' : anchor.role;
+    return prescribeAnchor({ ...swapped, role }, session.emphasis, everything, session.gym);
+  });
+  const planned = new Set(template.map((p) => p.anchor.name));
+  const extraNames = [...new Set([...(session.extras ?? []), ...session.exercises.map((e) => e.name)])].filter((n) => !planned.has(n));
+  const extras = extraNames.map((name) => {
+    const anchor: Anchor = anchorByName(name) ?? { name, role: 'secondary', loadStepLb: 5, areas: [], muscles: [] };
+    return prescribeAnchor(anchor, session.emphasis, everything, session.gym);
+  });
+  return withInjuries([...template, ...extras], injuries);
 }
 
 export function restSeconds(p: Prescription) {
@@ -180,7 +192,7 @@ export function priorBest(sessions: Session[], anchorName: string, before: strin
   let best: LoggedSet | null = null;
   for (const s of sessions) {
     for (const ex of s.exercises) {
-      if (!matches(ex.name, anchorName)) continue;
+      if (!sameLift(ex.name, anchorName)) continue;
       for (const set of ex.sets) {
         if (set.loggedAt >= before || set.weightLb <= 0 || set.type === 'warmup') continue;
         if (!best || e1rm(set) > e1rm(best)) best = set;

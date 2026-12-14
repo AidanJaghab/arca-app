@@ -1,14 +1,15 @@
 import { e1rm, isPR, working } from './coach';
-import { matches } from './matching';
+import { anchorByName } from './catalog';
+import { sameLift } from './matching';
 import { ALL_ANCHORS } from './program';
 import type { Anchor, LoggedSet, Muscle, Session } from './types';
 
-export const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves'];
+export const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'traps', 'biceps', 'triceps', 'forearms', 'core', 'quads', 'hamstrings', 'glutes', 'adductors', 'calves'];
 
 export const WEEKLY_SET_TARGET: [number, number] = [10, 20];
 
 export function anchorFor(exercise: string): Anchor | null {
-  return ALL_ANCHORS.find((a) => matches(exercise, a.name)) ?? null;
+  return anchorByName(exercise);
 }
 
 export const done = (sessions: Session[]) =>
@@ -57,7 +58,7 @@ export type LiftPoint = { date: string; best: LoggedSet; e1rm: number };
 export function liftHistory(sessions: Session[], anchorName: string): LiftPoint[] {
   const points: LiftPoint[] = [];
   for (const s of [...done(sessions)].reverse()) {
-    const sets = s.exercises.filter((e) => matches(e.name, anchorName)).flatMap((e) => working(e.sets));
+    const sets = s.exercises.filter((e) => sameLift(e.name, anchorName)).flatMap((e) => working(e.sets));
     const loaded = sets.filter((x) => x.weightLb > 0);
     if (loaded.length === 0) continue;
     const best = loaded.reduce((a, b) => (e1rm(b) > e1rm(a) ? b : a));
@@ -70,7 +71,10 @@ export type LiftRecord = { anchor: Anchor; best: LoggedSet; e1rm: number; heavie
 
 export function personalRecords(sessions: Session[]): LiftRecord[] {
   const out: LiftRecord[] = [];
-  for (const anchor of ALL_ANCHORS) {
+  const names = [...new Set(sessions.flatMap((s) => s.exercises.map((e) => e.name)))];
+  for (const name of names) {
+    const anchor = anchorByName(name);
+    if (!anchor) continue;
     const history = liftHistory(sessions, anchor.name);
     if (history.length === 0) continue;
     const top = history.reduce((a, b) => (b.e1rm > a.e1rm ? b : a));
@@ -151,7 +155,7 @@ export function weekDays(sessions: Session[], now = new Date()) {
 export function lastTime(sessions: Session[], anchorName: string, excludeId?: string) {
   const prior = done(sessions).filter((s) => s.id !== excludeId);
   for (const s of prior) {
-    const sets = s.exercises.filter((e) => matches(e.name, anchorName)).flatMap((e) => working(e.sets));
+    const sets = s.exercises.filter((e) => sameLift(e.name, anchorName)).flatMap((e) => working(e.sets));
     if (sets.length > 0) return { date: s.date, sets };
   }
   return null;
@@ -161,7 +165,7 @@ export function lastNote(sessions: Session[], anchorName: string) {
   let found: { at: string; note: string } | null = null;
   for (const s of sessions) {
     for (const e of s.exercises) {
-      if (!matches(e.name, anchorName)) continue;
+      if (!sameLift(e.name, anchorName)) continue;
       for (const set of e.sets) {
         if (set.note && (!found || set.loggedAt > found.at)) found = { at: set.loggedAt, note: set.note };
       }
@@ -179,7 +183,7 @@ function scoreAt(sessions: Session[], cutoff: number) {
     for (const s of done(sessions)) {
       if (new Date(s.date).getTime() > cutoff) continue;
       for (const e of s.exercises) {
-        if (!matches(e.name, a.name)) continue;
+        if (!sameLift(e.name, a.name)) continue;
         for (const set of working(e.sets)) if (set.weightLb > 0) best = Math.max(best, e1rm(set));
       }
     }
