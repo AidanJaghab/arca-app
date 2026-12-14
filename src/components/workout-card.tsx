@@ -4,20 +4,23 @@ import { planSession } from '@/engine/coach';
 import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
 import { DAY_LABELS, EMPHASIS_LABELS } from '@/engine/program';
-import type { Session } from '@/engine/types';
+import type { Area, Session } from '@/engine/types';
 
 import { usePalette } from './theme';
 
-export function WorkoutCard({ session, sessions }: { session: Session; sessions: Session[] }) {
+export function WorkoutCard({ session, sessions, injuries }: { session: Session; sessions: Session[]; injuries: Area[] }) {
   const c = usePalette();
-  const plan = planSession(session, sessions);
+  const plan = planSession(session, sessions, session.status === 'in_progress' ? injuries : []);
   const live = session.status === 'in_progress';
   const current = live ? currentPrescription(plan, session) : null;
 
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: c.text }]}>{DAY_LABELS[session.dayType]}</Text>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={[styles.title, { color: c.text }]}>{DAY_LABELS[session.dayType]}</Text>
+          {session.gym && <Text style={{ color: c.muted, fontSize: 13 }}>{session.gym}</Text>}
+        </View>
         <Text style={[styles.chip, { backgroundColor: c.chip, color: c.accent }]}>
           {live ? EMPHASIS_LABELS[session.emphasis] : 'Saved'}
         </Text>
@@ -31,11 +34,12 @@ export function WorkoutCard({ session, sessions }: { session: Session; sessions:
           <View
             key={p.anchor.name}
             style={[styles.row, active && { borderLeftColor: c.accent, backgroundColor: c.chip }]}>
-            <Text style={[styles.name, { color: c.text }]}>
+            <Text style={[styles.name, { color: p.skipped && live ? c.muted : c.text }]}>
               {done && live ? '✓ ' : ''}
               {p.anchor.name}
             </Text>
-            {live && <Text style={{ color: c.accent, fontWeight: '600' }}>{targetLine(p)}</Text>}
+            {live && p.skipped && <Text style={{ color: c.muted }}>Skipped for your {p.skipped}</Text>}
+            {live && !p.skipped && <Text style={{ color: c.accent, fontWeight: '600' }}>{targetLine(p)}</Text>}
             {sets.map((s, i) => (
               <Text key={s.loggedAt} style={{ color: c.muted }}>
                 {i + 1}. {setText(s)}

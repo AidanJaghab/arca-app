@@ -1,13 +1,14 @@
-import { planDay, planSession } from '@/engine/coach';
+import { isPR, planDay, planSession, platesPerSide, priorBest, restSeconds } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
 import { parseMessage } from '@/engine/parse';
 import { DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS } from '@/engine/program';
-import type { DayType, Prescription, Session } from '@/engine/types';
+import type { Area, DayType, Prescription, Session } from '@/engine/types';
 import type { ChatAction, ChatMessage, useStore } from '@/storage/sessions';
 
 type Store = ReturnType<typeof useStore>;
 type Reply = Omit<ChatMessage, 'id'>;
+export type Response = { replies: Reply[]; rest?: { seconds: number; exercise: string } };
 
 const SHORT_LABELS: Record<DayType, string> = {
   push: 'Push',
@@ -26,6 +27,9 @@ export const GREETING: Reply = {
 };
 
 const arca = (text: string, extra: Partial<Reply> = {}): Reply => ({ from: 'arca', text, ...extra });
+const only = (...replies: Reply[]): Response => ({ replies });
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function repChoices(p: Prescription, weight: number | null): ChatAction[] {
   if (weight === null) return [];
@@ -38,13 +42,10 @@ function repChoices(p: Prescription, weight: number | null): ChatAction[] {
 function exercisePrompt(p: Prescription, session: Session, lead = ''): Reply {
   const done = setsLogged(session, p.anchor.name);
   const progress = done > 0 ? ` (${done}/${targetSets(p)})` : '';
+  const why = p.source || p.basis === 'new_gym' ? [{ label: 'Why?', send: 'why' }] : [];
   return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}`, {
-    actions: [...repChoices(p, p.loadLb), { label: 'Next exercise', send: 'next' }],
+    actions: [...repChoices(p, p.loadLb), ...why, { label: 'Next exercise', send: 'next' }],
   });
-}
-
-function openSession(store: Store) {
-  return store.readSessions().find((s) => s.status === 'in_progress');
 }
 
 const noWorkout = () =>
@@ -52,21 +53,39 @@ const noWorkout = () =>
     actions: [{ label: "What's today?", send: "What's today?" }, ...DAY_ACTIONS],
   });
 
-export function respond(input: string, store: Store): Reply[] {
+const DAY_ONLY = /^(push|pull|pull ?[12]|pull (one|two)|shoulders?|legs?|back and biceps?|hinge)( day)?$/;
+
+function skippedLine(plan: Prescription[]) {
+  const skipped = plan.filter((p) => p.skipped);
+  if (skipped.length === 0) return null;
+  const areas = [...new Set(skipped.map((p) => p.skipped))].join(' and ');
+  return arca(`Skipping ${skipped.map((p) => p.anchor.name).join(', ')} for your ${areas}.`);
+}
+
+export function respond(input: string, store: Store): Response {
   const intent = parseMessage(input);
-  const open = openSession(store);
+  const open = store.readSessions().find((s) => s.status === 'in_progress');
+  const plan = (s: Session) => planSession(s, store.readSessions(), store.readSettings().injuries);
+
+  if (open && (intent.kind === 'start' || intent.kind === 'unknown') && !DAY_ONLY.test(input.trim().toLowerCase())) {
+    const named = anchorInText(input, open.dayType);
+    const p = named ? plan(open).find((x) => x.anchor.name === named.name) : undefined;
+    if (p) {
+      store.setFocus(open.id, p.anchor.name);
+      return only(exercisePrompt(p, open, p.skipped ? `Heads up, this loads your ${p.skipped}. ` : ''));
+    }
+  }
 
   switch (intent.kind) {
     case 'log': {
-      if (!open) return [noWorkout()];
-      const plan = planSession(open, store.readSessions());
+      if (!open) return only(noWorkout());
+      const prescriptions = plan(open);
       const named = anchorInText(intent.text, open.dayType);
-      const current = named ? plan.find((p) => p.anchor.name === named.name) : currentPrescription(plan, open);
-      if (!current) {
-        return [arca('All exercises done.', {
-          actions: [{ label: 'Finish workout', send: 'done' }],
-        })];
-      }
+      const current = named
+        ? prescriptions.find((p) => p.anchor.name === named.name)
+        : currentPrescription(prescriptions, open);
+      if (!current) return only(arca('All exercises done.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
+
       const set = {
         weightLb: intent.weightLb,
         reps: intent.reps,
@@ -74,121 +93,179 @@ export function respond(input: string, store: Store): Reply[] {
         note: intent.note,
         loggedAt: new Date().toISOString(),
       };
+      const before = priorBest(store.readSessions(), current.anchor.name, set.loggedAt);
       const updated = store.logSet(open.id, current.anchor.name, set);
+      const pr = before && isPR(store.readSessions(), current.anchor.name, set) ? `\nNew PR. Beat ${setText(before)}.` : '';
       const count = setsLogged(updated, current.anchor.name);
       const target = targetSets(current);
-      const logged = `${current.anchor.name} ${setText(set)} (${count}/${target})`;
+      const logged = `${current.anchor.name} ${setText(set)} (${count}/${target})${pr}`;
+      const rest = { seconds: restSeconds(current), exercise: current.anchor.name };
+
       if (count < target) {
-        return [arca(logged, {
-          actions: [...repChoices(current, set.weightLb), { label: 'Next exercise', send: 'next' }],
-        })];
+        return {
+          replies: [arca(logged, { actions: [...repChoices(current, set.weightLb), { label: 'Next exercise', send: 'next' }] })],
+          rest,
+        };
       }
-      const next = nextPrescription(plan, updated, current.anchor.name);
+      const next = nextPrescription(plan(updated), updated, current.anchor.name);
       if (!next || setsLogged(updated, next.anchor.name) >= targetSets(next)) {
         store.setFocus(open.id, undefined);
-        return [arca(`${logged}\nAll exercises done.`, {
-          actions: [{ label: 'Finish workout', send: 'done' }],
-        })];
+        return only(arca(`${logged}\nAll exercises done.`, { actions: [{ label: 'Finish workout', send: 'done' }] }));
       }
       store.setFocus(open.id, next.anchor.name);
-      return [exercisePrompt(next, updated, `${logged}\nNext: `)];
+      return { replies: [exercisePrompt(next, updated, `${logged}\nNext: `)], rest: { ...rest, exercise: next.anchor.name } };
     }
 
     case 'start': {
       if (open && open.dayType === intent.dayType) {
-        const current = currentPrescription(planSession(open, store.readSessions()), open);
-        return current ? [exercisePrompt(current, open)] : [noWorkout()];
+        const current = currentPrescription(plan(open), open);
+        return only(current ? exercisePrompt(current, open) : noWorkout());
       }
       if (open) {
-        return [arca(`${DAY_LABELS[open.dayType]} is still open.`, {
+        return only(arca(`${DAY_LABELS[open.dayType]} is still open.`, {
           actions: [
             { label: 'Finish it', send: 'done' },
             { label: 'Discard it', send: 'discard' },
           ],
-        })];
+        }));
       }
-      const { emphasis } = planDay(intent.dayType, store.readSessions());
+      const { emphasis } = planDay(intent.dayType, store.readSessions(), store.readSettings().gym);
       const session = store.start(intent.dayType, emphasis);
-      const first = planSession(session, store.readSessions())[0];
-      return [
+      const prescriptions = plan(session);
+      const first = currentPrescription(prescriptions, session);
+      const skipped = skippedLine(prescriptions);
+      return only(
         arca('', { card: { sessionId: session.id } }),
-        exercisePrompt(first, session),
-      ];
+        ...(skipped ? [skipped] : []),
+        first ? exercisePrompt(first, session) : arca('Every lift today is skipped. Try another day.'),
+      );
     }
 
     case 'ambiguous_pull':
-      return [arca('Which pull?', {
+      return only(arca('Which pull?', {
         actions: [
           { label: 'Pull 1', send: 'Pull 1' },
           { label: 'Pull 2', send: 'Pull 2' },
         ],
-      })];
+      }));
 
     case 'suggest': {
       if (open) {
-        const current = currentPrescription(planSession(open, store.readSessions()), open);
-        if (current) return [exercisePrompt(current, open)];
+        const current = currentPrescription(plan(open), open);
+        if (current) return only(exercisePrompt(current, open));
       }
-      const day = suggestDay(store.readSessions());
-      const { emphasis } = planDay(day, store.readSessions());
-      return [arca(
-        `Today: ${DAY_LABELS[day]} · ${EMPHASIS_LABELS[emphasis]}`,
-        { actions: [{ label: `Start ${SHORT_LABELS[day]}`, send: SHORT_LABELS[day] }, ...DAY_ACTIONS.filter((a) => a.send !== SHORT_LABELS[day])] },
-      )];
+      const d = suggestDay(store.readSessions());
+      const { emphasis } = planDay(d, store.readSessions());
+      return only(arca(`Today: ${DAY_LABELS[d]} · ${EMPHASIS_LABELS[emphasis]}`, {
+        actions: [{ label: `Start ${SHORT_LABELS[d]}`, send: SHORT_LABELS[d] }, ...DAY_ACTIONS.filter((a) => a.send !== SHORT_LABELS[d])],
+      }));
     }
 
     case 'next': {
-      if (!open) return [noWorkout()];
-      const plan = planSession(open, store.readSessions());
-      const current = currentPrescription(plan, open);
-      const next = current ? nextPrescription(plan, open, current.anchor.name) : null;
-      if (!next) {
-        return [arca('Last exercise.', {
-          actions: [{ label: 'Finish workout', send: 'done' }],
-        })];
-      }
+      if (!open) return only(noWorkout());
+      const prescriptions = plan(open);
+      const current = currentPrescription(prescriptions, open);
+      const next = current ? nextPrescription(prescriptions, open, current.anchor.name) : null;
+      if (!next) return only(arca('Last exercise.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
       store.setFocus(open.id, next.anchor.name);
-      return [exercisePrompt(next, open, 'Next: ')];
+      return only(exercisePrompt(next, open, 'Next: '));
+    }
+
+    case 'why': {
+      if (!open) return only(arca('Start a workout and ask why on any lift.'));
+      const current = currentPrescription(plan(open), open);
+      if (!current) return only(arca('No lift in progress.'));
+      const from = current.source
+        ? `\nFrom ${day(current.source.date)}: ${current.source.sets.map(setText).join(', ')}`
+        : '';
+      return only(arca(`${current.anchor.name}: ${current.reason}${from}`));
+    }
+
+    case 'plates': {
+      const result = platesPerSide(intent.total, intent.bar);
+      if (!result) return only(arca(`${intent.total} lb is lighter than a ${intent.bar} lb bar.`));
+      const side = result.plates.length > 0 ? `${result.plates.join(' + ')} each side` : 'just the bar';
+      const short = result.leftover > 0 ? ` (${result.leftover} lb short, no plate that small)` : '';
+      return only(arca(`${intent.total} lb on a ${intent.bar} lb bar: ${side}${short}`));
+    }
+
+    case 'injury': {
+      store.addInjury(intent.area);
+      const area: Area = intent.area;
+      const note = 'Sharp pain or pain that lasts more than a few days is worth getting checked by a physio or doctor.';
+      if (!open) {
+        return only(arca(`Noted. I'll skip lifts that load your ${area} until you say "${area} is better". ${note}`));
+      }
+      const prescriptions = plan(open);
+      const skipped = prescriptions.filter((p) => p.skipped === area).map((p) => p.anchor.name);
+      const list = skipped.length > 0 ? `Skipping ${skipped.join(', ')}.` : 'Nothing today loads it.';
+      if (prescriptions.find((p) => p.anchor.name === open.focus)?.skipped) store.setFocus(open.id, undefined);
+      const refreshed = store.readSessions().find((s) => s.id === open.id) ?? open;
+      const current = currentPrescription(prescriptions, refreshed);
+      return only(
+        arca(`Noted. ${list} Say "${area} is better" when it is. ${note}`),
+        ...(current ? [exercisePrompt(current, refreshed, 'Next: ')] : []),
+      );
+    }
+
+    case 'recovered':
+      store.clearInjury(intent.area);
+      return only(arca(`Good. ${cap(intent.area)} lifts are back in.`));
+
+    case 'gym': {
+      if (!intent.name) {
+        const gym = store.readSettings().gym;
+        return only(arca(gym ? `Gym: ${gym}. Say "gym <name>" to switch.` : 'No gym set. Say "gym <name>", like gym Equinox.'));
+      }
+      store.setGym(intent.name);
+      const text = `Gym set to ${intent.name}. Machine weights are tracked separately here. Free weights carry over.`;
+      const refreshed = store.readSessions().find((s) => s.status === 'in_progress');
+      const current = refreshed ? currentPrescription(plan(refreshed), refreshed) : null;
+      return only(arca(text), ...(current && refreshed ? [exercisePrompt(current, refreshed)] : []));
     }
 
     case 'undo': {
-      if (!open) return [noWorkout()];
+      if (!open) return only(noWorkout());
       const removed = store.undoLast(open.id);
-      if (!removed) return [arca('Nothing to undo.')];
+      if (!removed) return only(arca('Nothing to undo.'));
       store.setFocus(open.id, removed.exercise);
-      return [arca(`Removed ${removed.exercise} ${setText(removed.set)}`)];
+      return only(arca(`Removed ${removed.exercise} ${setText(removed.set)}`));
     }
 
     case 'finish': {
-      if (!open) return [noWorkout()];
+      if (!open) return only(noWorkout());
       const sets = open.exercises.reduce((n, e) => n + e.sets.length, 0);
       if (sets === 0) {
         store.discard(open.id);
-        return [arca('Nothing logged. Closed.')];
+        return only(arca('Nothing logged. Closed.'));
       }
       store.finish(open.id);
       const next = planDay(open.dayType, store.readSessions()).emphasis;
-      return [arca(
-        `Saved. ${sets} sets. Next ${DAY_LABELS[open.dayType]}: ${EMPHASIS_LABELS[next]}.`,
-        { actions: [{ label: "What's today?", send: "What's today?" }] },
-      )];
+      return only(arca(`Saved. ${sets} sets. Next ${DAY_LABELS[open.dayType]}: ${EMPHASIS_LABELS[next]}.`, {
+        actions: [{ label: "What's today?", send: "What's today?" }],
+      }));
     }
 
     case 'discard': {
-      if (!open) return [noWorkout()];
+      if (!open) return only(noWorkout());
       store.discard(open.id);
-      return [arca('Discarded.')];
+      return only(arca('Discarded.'));
     }
 
     case 'help':
-      return [arca(
-        'Days: push, pull 1, pull 2, shoulders, legs\nSets: 225x5 · 225x5 2 left · bw x 10 · curl 30x12 · 185x8 note: seat 4\nCommands: next · undo · done · discard',
-      )];
+      return only(arca(
+        [
+          'Days: push, pull 1, pull 2, shoulders, legs',
+          'Sets: 225x5 · 225x5 2 left · bw x 10 · curl 30x12 · 185x8 note: seat 4',
+          'Switch lift: say its name, like lat pulldown',
+          'why · plates 225 · gym Equinox · my shoulder hurts · shoulder is better',
+          'next · undo · done · discard',
+        ].join('\n'),
+      ));
 
     default:
-      return [arca(
-        'Questions are coming soon. Try a day, a set like 225x5, or next, undo, done.',
-        { actions: [{ label: 'Help', send: 'help' }] },
-      )];
+      return only(arca('Questions are coming soon. Try a day, a set like 225x5, or help.', {
+        actions: [{ label: 'Help', send: 'help' }],
+      }));
   }
 }

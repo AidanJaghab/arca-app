@@ -21,10 +21,22 @@ Build one milestone at a time. Each one must work on a real phone, and pass type
 - Parsing runs on the phone, no AI and no cost
 - Free-form questions get an honest "not yet" until milestone 6
 
+## 2b. Fixes from competitor reviews (done)
+
+See `docs/competitors.md`.
+
+- Rest timer after every set, with +30s, skip, vibration and a notification when the phone is locked
+- "why" shows the reason and the exact logged sets behind a weight
+- Gyms: "gym Equinox" switches gyms, machine weights are tracked per gym, free weights carry over
+- Injuries: "my shoulder hurts" skips lifts that load it until "shoulder is better"
+- Say an exercise name to jump to it (machine taken, stay at one station)
+- PR callouts using estimated 1RM
+- "plates 225" and "plates 135 bar 25"
+
 ## 3. In-workout tools
 
-- Rest timer that starts after each logged set
-- Warmup ramp and plate calculator for barbell lifts
+- Warmup ramp for barbell lifts
+- Import history from Hevy and Strong CSV exports
 - Exercise notes that reappear next time (seat height, grip)
 - Edit or delete a logged set
 
