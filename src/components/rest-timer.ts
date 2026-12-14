@@ -34,6 +34,7 @@ export function useRestTimer() {
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [exercise, setExercise] = useState('');
+  const [total, setTotal] = useState(0);
   const scheduled = useRef<string | null>(null);
 
   const cancel = useCallback(() => {
@@ -43,10 +44,11 @@ export function useRestTimer() {
   }, []);
 
   const start = useCallback(
-    (seconds: number, next: string) => {
+    (seconds: number, next: string, extend = false) => {
       cancel();
       const t = Date.now();
       setExercise(next);
+      setTotal((prev) => (extend ? Math.max(prev, seconds) : seconds));
       setNow(t);
       setEndsAt(t + seconds * 1000);
       schedule(seconds, next).then((id) => {
@@ -76,7 +78,7 @@ export function useRestTimer() {
   }, [endsAt]);
 
   const remaining = endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now) / 1000));
-  return { active: endsAt !== null, remaining, exercise, start, skip };
+  return { active: endsAt !== null, remaining, total: Math.max(total, remaining), exercise, start, skip };
 }
 
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

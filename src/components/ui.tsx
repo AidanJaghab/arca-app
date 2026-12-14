@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GrowBar, PressableScale } from './motion';
 import { usePalette } from './theme';
 
 export function Card({ children, title, action }: { children: ReactNode; title?: string; action?: ReactNode }) {
@@ -18,7 +19,7 @@ export function Card({ children, title, action }: { children: ReactNode; title?:
   );
 }
 
-export function Stat({ label, value }: { label: string; value: string }) {
+export function Stat({ label, value }: { label: string; value: ReactNode }) {
   const c = usePalette();
   return (
     <View style={styles.stat}>
@@ -29,11 +30,7 @@ export function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export function Bar({ fraction, color, track }: { fraction: number; color: string; track: string }) {
-  return (
-    <View style={[styles.track, { backgroundColor: track }]}>
-      <View style={[styles.fill, { width: `${Math.max(0, Math.min(1, fraction)) * 100}%`, backgroundColor: color }]} />
-    </View>
-  );
+  return <GrowBar fraction={fraction} color={color} track={track} />;
 }
 
 export function Row({ label, value, onPress }: { label: string; value?: string; onPress?: () => void }) {
@@ -78,12 +75,13 @@ export function Button({ label, onPress, kind = 'primary', disabled }: { label: 
   const bg = kind === 'primary' ? c.accent : c.card;
   const fg = kind === 'primary' ? c.accentText : kind === 'danger' ? c.danger : c.text;
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: c.border, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 }]}>
+      scaleTo={0.97}
+      style={[styles.button, { backgroundColor: bg, borderColor: c.border, opacity: disabled ? 0.4 : 1 }]}>
       <Text style={{ color: fg, fontWeight: '700', fontSize: 16 }}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -93,8 +91,6 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: '700' },
   stat: { flex: 1, gap: 2 },
   statValue: { fontSize: 26, fontWeight: '800' },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden', flex: 1 },
-  fill: { height: 8, borderRadius: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 3, gap: 3 },
   segment: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 8 },
