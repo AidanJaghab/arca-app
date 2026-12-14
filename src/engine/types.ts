@@ -1,0 +1,50 @@
+export type DayType = 'push' | 'pull_1' | 'pull_2' | 'shoulders' | 'legs';
+
+export type Emphasis = 'calibration' | 'heavy' | 'moderate_hypertrophy' | 'high_volume';
+
+export type Role = 'primary' | 'secondary' | 'isolation';
+
+export type Anchor = {
+  name: string;
+  role: Role;
+  loadStepLb: number;
+  lowRepHinge?: boolean;
+};
+
+export type LoggedSet = {
+  weightLb: number;
+  reps: number;
+  rir?: number;
+  note?: string;
+  loggedAt: string;
+};
+
+export type LoggedExercise = {
+  name: string;
+  sets: LoggedSet[];
+};
+
+export type Session = {
+  id: string;
+  date: string;
+  dayType: DayType;
+  emphasis: Emphasis;
+  status: 'in_progress' | 'completed';
+  exercises: LoggedExercise[];
+};
+
+export type RepRange = [number, number];
+
+export type Basis = 'calibration' | 'progression' | 'conversion' | 'no_history';
+
+export type Prescription = {
+  anchor: Anchor;
+  emphasis: Emphasis;
+  sets: number;
+  repRange: RepRange;
+  topSet: boolean;
+  topSetLb: number | null;
+  loadLb: number | null;
+  basis: Basis;
+  reason: string;
+};
