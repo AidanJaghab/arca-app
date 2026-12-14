@@ -176,24 +176,72 @@ export function lastNote(sessions: Session[], anchorName: string) {
 
 const MAIN_LIFTS = ALL_ANCHORS.filter((a) => a.role === 'primary');
 
-function scoreAt(sessions: Session[], cutoff: number) {
-  let total = 0;
-  for (const a of MAIN_LIFTS) {
-    let best = 0;
-    for (const s of done(sessions)) {
-      if (new Date(s.date).getTime() > cutoff) continue;
-      for (const e of s.exercises) {
-        if (!sameLift(e.name, a.name)) continue;
-        for (const set of working(e.sets)) if (set.weightLb > 0) best = Math.max(best, e1rm(set));
-      }
+function bestAt(sessions: Session[], name: string, cutoff: number) {
+  let best = 0;
+  for (const s of done(sessions)) {
+    if (new Date(s.date).getTime() > cutoff) continue;
+    for (const e of s.exercises) {
+      if (!sameLift(e.name, name)) continue;
+      for (const set of working(e.sets)) if (set.weightLb > 0) best = Math.max(best, e1rm(set));
     }
-    total += best;
   }
-  return Math.round(total);
+  return best;
 }
 
 export function strengthScore(sessions: Session[], now = new Date()) {
-  const score = scoreAt(sessions, now.getTime());
-  const before = scoreAt(sessions, now.getTime() - 28 * 86400000);
-  return { score, change: before > 0 ? score - before : 0, lifts: MAIN_LIFTS.map((a) => a.name) };
+  const cutoff = now.getTime() - 28 * 86400000;
+  let score = 0;
+  let change = 0;
+  for (const a of MAIN_LIFTS) {
+    const current = bestAt(sessions, a.name, now.getTime());
+    const before = bestAt(sessions, a.name, cutoff);
+    score += current;
+    if (before > 0) change += current - before;
+  }
+  return { score: Math.round(score), change: Math.round(change), lifts: MAIN_LIFTS.map((a) => a.name) };
+}
+
+const DAY = 86400000;
+
+export type Plateau = { name: string; best: LoggedSet; bestDate: string; sessionsSince: number; days: number };
+
+export function plateauFor(sessions: Session[], name: string, now = new Date()): Plateau | null {
+  const history = liftHistory(sessions, name);
+  if (history.length < 4) return null;
+  let peak = 0;
+  history.forEach((p, i) => {
+    if (p.e1rm > history[peak].e1rm) peak = i;
+  });
+  const since = history.length - 1 - peak;
+  const days = Math.round((now.getTime() - new Date(history[peak].date).getTime()) / DAY);
+  const recent = now.getTime() - new Date(history[history.length - 1].date).getTime() < 30 * DAY;
+  if (since < 3 || days < 21 || !recent) return null;
+  return { name, best: history[peak].best, bestDate: history[peak].date, sessionsSince: since, days };
+}
+
+export function insights(sessions: Session[], now = new Date()) {
+  const names = [...new Set(done(sessions).flatMap((s) => s.exercises.map((e) => e.name)))];
+  const plateaus = names.map((n) => plateauFor(sessions, n, now)).filter((p): p is Plateau => p !== null);
+
+  const gains: { name: string; change: number }[] = [];
+  for (const n of names) {
+    const history = liftHistory(sessions, n);
+    const recent = history.filter((p) => now.getTime() - new Date(p.date).getTime() <= 28 * DAY);
+    const before = history.filter((p) => now.getTime() - new Date(p.date).getTime() > 28 * DAY);
+    if (recent.length === 0 || before.length === 0) continue;
+    const change = Math.max(...recent.map((p) => p.e1rm)) - Math.max(...before.map((p) => p.e1rm));
+    if (change > 0) gains.push({ name: n, change });
+  }
+  gains.sort((a, b) => b.change - a.change);
+
+  const month = sessions.filter((s) => s.status === 'completed' && now.getTime() - new Date(s.date).getTime() <= 28 * DAY);
+  const trained = new Set(month.flatMap((s) => s.exercises.flatMap((e) => anchorByName(e.name)?.muscles ?? [])));
+  const week = weeklyMuscleSets(sessions, now);
+  const dayOfWeek = (now.getDay() + 6) % 7;
+  const under =
+    dayOfWeek >= 3
+      ? MUSCLES.filter((m) => trained.has(m) && week[m] < WEEKLY_SET_TARGET[0]).map((m) => ({ muscle: m, sets: week[m] }))
+      : [];
+
+  return { plateaus, gains: gains.slice(0, 3), under };
 }

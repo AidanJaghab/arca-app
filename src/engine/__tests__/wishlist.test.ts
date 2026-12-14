@@ -75,6 +75,6 @@ describe('strength score', () => {
     });
     const s = strengthScore([old, recent], new Date('2026-12-10T12:00:00Z'));
     expect(s.score).toBe(Math.round(330 * (1 + 1 / 30) + 270 * (1 + 1 / 30)));
-    expect(s.change).toBe(s.score - Math.round(300 * (1 + 1 / 30)));
+    expect(s.change).toBe(Math.round(30 * (1 + 1 / 30)));
   });
 });

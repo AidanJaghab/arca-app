@@ -56,6 +56,15 @@ export type Exercise = {
   aliases: string[];
 };
 
+export const ALWAYS_AVAILABLE: Equipment[] = ['bodyweight', 'other'];
+
+export const GYM_PRESETS: { label: string; equipment: Equipment[] }[] = [
+  { label: 'Full gym', equipment: ['barbell', 'dumbbell', 'machine', 'plate_loaded', 'cable', 'smith', 'bodyweight', 'kettlebell', 'band', 'ez_bar', 'trap_bar', 'landmine', 'other'] },
+  { label: 'Home gym', equipment: ['barbell', 'dumbbell', 'bodyweight', 'kettlebell', 'band', 'ez_bar', 'other'] },
+  { label: 'Hotel gym', equipment: ['dumbbell', 'machine', 'cable', 'bodyweight', 'band', 'other'] },
+  { label: 'Dumbbells only', equipment: ['dumbbell', 'bodyweight', 'band', 'other'] },
+];
+
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {
   barbell: 'Barbell',
   dumbbell: 'Dumbbell',
@@ -497,4 +506,22 @@ export function splitSwap(rest: string, planned: string[]): { from: string; to: 
     return left && right;
   };
   return candidates.find(fits) ?? { from: '', to: rest };
+}
+
+export function hasEquipment(name: string, equipment?: string[]) {
+  if (!equipment) return true;
+  const e = findExercise(name);
+  if (!e) return true;
+  return ALWAYS_AVAILABLE.includes(e.equipment) || equipment.includes(e.equipment);
+}
+
+export function availableSwap(name: string, equipment: string[], used: string[] = []): Exercise | null {
+  const base = findExercise(name);
+  if (!base) return null;
+  const pool = CATALOG.filter(
+    (e) => e.name !== base.name && e.pattern === base.pattern && e.muscles[0] === base.muscles[0] && hasEquipment(e.name, equipment),
+  );
+  const loose = pool.length > 0 ? pool : CATALOG.filter((e) => e.name !== base.name && e.muscles[0] === base.muscles[0] && e.compound === base.compound && hasEquipment(e.name, equipment));
+  const rank = (e: Exercise) => (used.includes(e.name) ? 0 : 1) + (e.equipment === 'bodyweight' && base.equipment !== 'bodyweight' ? 1 : 0);
+  return [...loose].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }

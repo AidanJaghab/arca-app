@@ -55,6 +55,8 @@ export type Session = {
   focus?: string;
   extras?: string[];
   swaps?: Record<string, string>;
+  equipment?: string[];
+  timebox?: { minutes: number; from: string };
   gym?: string;
   updatedAt?: string;
   finishedAt?: string;
@@ -76,4 +78,6 @@ export type Prescription = {
   reason: string;
   source: { date: string; sets: LoggedSet[] } | null;
   skipped: Area | null;
+  autoSwap?: { from: string; missing: string };
+  cut?: boolean;
 };

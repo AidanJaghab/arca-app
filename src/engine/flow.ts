@@ -17,12 +17,12 @@ export function targetSets(p: Prescription) {
 export function currentPrescription(prescriptions: Prescription[], session: Session): Prescription | null {
   const focused = prescriptions.find((p) => p.anchor.name === session.focus);
   if (focused) return focused;
-  return prescriptions.find((p) => !p.skipped && setsLogged(session, p.anchor.name) < targetSets(p)) ?? null;
+  return prescriptions.find((p) => !p.skipped && !p.cut && setsLogged(session, p.anchor.name) < targetSets(p)) ?? null;
 }
 
 export function nextPrescription(prescriptions: Prescription[], session: Session, from: string): Prescription | null {
   const start = prescriptions.findIndex((p) => p.anchor.name === from);
-  const after = prescriptions.slice(start + 1).filter((p) => !p.skipped);
+  const after = prescriptions.slice(start + 1).filter((p) => !p.skipped && !p.cut);
   return after.find((p) => setsLogged(session, p.anchor.name) < targetSets(p)) ?? after[0] ?? null;
 }
 
@@ -52,7 +52,7 @@ export function sessionProgress(plan: Prescription[], session: Session) {
   let done = 0;
   let total = 0;
   for (const p of plan) {
-    if (p.skipped) continue;
+    if (p.skipped || p.cut) continue;
     const target = targetSets(p);
     total += target;
     done += Math.min(target, setsLogged(session, p.anchor.name));

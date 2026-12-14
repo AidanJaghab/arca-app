@@ -15,6 +15,7 @@ export type Intent =
   | { kind: 'why' }
   | { kind: 'plates'; total: number; bar?: number; barName?: 'ez' | 'trap' | 'womens' | 'smith' }
   | { kind: 'reopen' }
+  | { kind: 'timebox'; minutes: number | null }
   | { kind: 'swap'; rest: string }
   | { kind: 'injury'; area: Area }
   | { kind: 'recovered'; area: Area }
@@ -141,6 +142,14 @@ export function parseMessage(input: string): Intent {
 
   if (/^why\b/.test(t) || has(t, ['why this weight', 'where does', 'how did you get'])) return { kind: 'why' };
 
+  if (/\b(no time limit|take my time|all the time|no rush)\b/.test(t)) return { kind: 'timebox', minutes: null };
+  const box =
+    t.match(/\b(?:i (?:only )?(?:have|got)|only|just|got|done in|out in|leave in|short on time,?)\s*(?:about |like |around )?(\d{1,3})\s*(?:min|mins|minutes)\b/) ??
+    t.match(/^(\d{1,3})\s*(?:min|mins|minutes)(?: left| only| today)?$/);
+  if (box) return { kind: 'timebox', minutes: Number(box[1]) };
+  if (/\b(?:i (?:only )?have|got|only) (?:an|one) hour\b/.test(t)) return { kind: 'timebox', minutes: 60 };
+  if (/\b(?:i (?:only )?have|got|only) (?:a )?half (?:an )?hour\b/.test(t)) return { kind: 'timebox', minutes: 30 };
+  if (/\bshort on time\b/.test(t)) return { kind: 'timebox', minutes: 30 };
   const swap = t.match(/^(?:swap|replace|substitute|sub|alternatives?|other options|something else)\b(?:\s+out\b)?\s*(.*)$/);
   if (swap) return { kind: 'swap', rest: swap[1].trim() };
   if (/^(reopen|resume|unfinish|not done|keep going|i'?m not done)\b/.test(t) || has(t, ['reopen'])) return { kind: 'reopen' };

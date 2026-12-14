@@ -1,4 +1,4 @@
-import { anchorByName } from './catalog';
+import { anchorByName, availableSwap, findExercise, hasEquipment } from './catalog';
 import { sameLift } from './matching';
 import {
   CALIBRATION_RANGES,
@@ -162,15 +162,24 @@ export function planDay(dayType: DayType, sessions: Session[], gym?: string, inj
   };
 }
 
-export function planSession(session: Session, sessions: Session[], injuries: Area[] = []) {
+export function planSession(session: Session, sessions: Session[], injuries: Area[] = [], now = Date.now()) {
   const completed = completedOfType(sessions, session.dayType);
   const everything = sessions.filter((s) => s.status === 'completed').sort((x, y) => y.date.localeCompare(x.date));
+  const used = [...new Set(everything.flatMap((s) => s.exercises.map((e) => e.name)))];
   const swaps = session.swaps ?? {};
   const template = TEMPLATES[session.dayType].map((anchor) => {
-    const swapped = swaps[anchor.name] ? anchorByName(swaps[anchor.name]) : null;
+    const chosen = swaps[anchor.name];
+    let swapped = chosen ? anchorByName(chosen) : null;
+    let autoSwap: Prescription['autoSwap'];
+    if (!swapped && session.equipment && !hasEquipment(anchor.name, session.equipment)) {
+      const alt = availableSwap(anchor.name, session.equipment, used);
+      swapped = alt ? anchorByName(alt.name) : null;
+      if (swapped) autoSwap = { from: anchor.name, missing: findExercise(anchor.name)?.equipment ?? 'equipment' };
+    }
     if (!swapped) return prescribeAnchor(anchor, session.emphasis, completed, session.gym);
     const role = swapped.role === 'isolation' ? 'isolation' : anchor.role;
-    return prescribeAnchor({ ...swapped, role }, session.emphasis, everything, session.gym);
+    const p = prescribeAnchor({ ...swapped, role }, session.emphasis, everything, session.gym);
+    return autoSwap ? { ...p, autoSwap } : p;
   });
   const planned = new Set(template.map((p) => p.anchor.name));
   const extraNames = [...new Set([...(session.extras ?? []), ...session.exercises.map((e) => e.name)])].filter((n) => !planned.has(n));
@@ -178,7 +187,46 @@ export function planSession(session: Session, sessions: Session[], injuries: Are
     const anchor: Anchor = anchorByName(name) ?? { name, role: 'secondary', loadStepLb: 5, areas: [], muscles: [] };
     return prescribeAnchor(anchor, session.emphasis, everything, session.gym);
   });
-  return withInjuries([...template, ...extras], injuries);
+  const all = withInjuries([...template, ...extras], injuries);
+  return session.timebox && session.status === 'in_progress' ? fitToTime(all, session, session.timebox, now) : all;
+}
+
+const WORK_SECONDS = 45;
+
+export function setSeconds(p: Prescription) {
+  return restSeconds(p) + WORK_SECONDS;
+}
+
+const doneSets = (session: Session, name: string) => working(session.exercises.find((e) => e.name === name)?.sets ?? []).length;
+const plannedSets = (p: Prescription) => (p.topSet ? p.sets + 1 : p.sets);
+
+export function minutesLeft(plan: Prescription[], session: Session) {
+  let seconds = 0;
+  for (const p of plan) {
+    if (p.skipped || p.cut) continue;
+    seconds += Math.max(0, plannedSets(p) - doneSets(session, p.anchor.name)) * setSeconds(p);
+  }
+  return Math.round(seconds / 60);
+}
+
+export function fitToTime(plan: Prescription[], session: Session, box: { minutes: number; from: string }, now = Date.now()) {
+  const budget = box.minutes - Math.max(0, (now - new Date(box.from).getTime()) / 60000);
+  const out = plan.map((p) => ({ ...p }));
+  const untouched = (p: Prescription) => doneSets(session, p.anchor.name) === 0;
+  const order: Prescription['anchor']['role'][] = ['isolation', 'secondary'];
+  for (const role of order) {
+    for (let i = out.length - 1; i >= 0 && minutesLeft(out, session) > budget; i--) {
+      const p = out[i];
+      if (p.anchor.role !== role || p.skipped || p.cut || !untouched(p)) continue;
+      if (p.sets > 2 && role === 'secondary') out[i] = { ...p, sets: 2 };
+      else out[i] = { ...p, cut: true };
+    }
+  }
+  for (let i = out.length - 1; i >= 0 && minutesLeft(out, session) > budget; i--) {
+    const p = out[i];
+    if (p.anchor.role === 'primary' && !p.skipped && !p.topSet && p.sets > 2 && untouched(p)) out[i] = { ...p, sets: p.sets - 1 };
+  }
+  return out;
 }
 
 export function restSeconds(p: Prescription) {
