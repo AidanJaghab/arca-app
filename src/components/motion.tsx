@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { haptic } from './haptics';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -27,6 +28,7 @@ export function PressableScale({
     <AnimatedPressable
       {...props}
       onPressIn={(e) => {
+        haptic.tap();
         scale.set(withSpring(scaleTo, { damping: 20, stiffness: 400 }));
         props.onPressIn?.(e);
       }}

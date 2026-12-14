@@ -73,6 +73,15 @@ export default function Profile() {
           value={settings.restScale ?? 1}
           onChange={(restScale) => store.updateSettings({ restScale })}
         />
+        <Text style={[styles.label, { color: c.muted }]}>Haptics</Text>
+        <Segmented
+          options={[
+            { label: 'On', value: 'on' },
+            { label: 'Off', value: 'off' },
+          ]}
+          value={settings.haptics === false ? 'off' : 'on'}
+          onChange={(v) => store.updateSettings({ haptics: v === 'on' })}
+        />
         <Text style={[styles.label, { color: c.muted }]}>Gym</Text>
         <TextInput
           value={gym}

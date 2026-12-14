@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { useAuth } from '@/auth/auth';
+import { setHaptics } from '@/components/haptics';
 import type { Area, DayType, Emphasis, LoggedSet, Session } from '@/engine/types';
 import { setUnit, type Unit } from '@/engine/units';
 import { supabase } from '@/lib/supabase';
@@ -29,6 +30,7 @@ export type Settings = {
   bodyweights?: { date: string; lb: number }[];
   gymEquipment?: Record<string, string[]>;
   pendingMinutes?: number;
+  haptics?: boolean;
 };
 
 type SyncState = { dirty: string[]; deleted: string[]; settings: boolean };
@@ -76,6 +78,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const sync = usePersisted<SyncState>('arca.sync.v1', EMPTY_SYNC);
   const ready = sessions.ready && chat.ready && settings.ready && sync.ready;
   setUnit(settings.value.units ?? 'lb');
+  setHaptics(settings.value.haptics ?? true);
 
   const { update: updateSessions, read: readSessions } = sessions;
   const { update: updateSettings, read: readSettings } = settings;

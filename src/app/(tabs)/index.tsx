@@ -13,6 +13,7 @@ import {
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { GREETING, respond } from '@/chat/respond';
+import { haptic } from '@/components/haptics';
 import { Celebration, GrowBar, PressableScale, Pulse, TypingDots } from '@/components/motion';
 import { clock, useRestTimer } from '@/components/rest-timer';
 import { SummaryCard } from '@/components/summary-card';
@@ -67,7 +68,11 @@ export default function Chat() {
             return session ? sessionSummary(session, all).prs.length > 0 : false;
           })()
         : false;
-      if (replies.some((r) => r.text.includes('New PR')) || prInSummary || finished) setBurst((b) => b + 1);
+      const pr = replies.some((r) => r.text.includes('New PR')) || prInSummary;
+      if (pr) haptic.pr();
+      else if (finished) haptic.done();
+      else if (rest) haptic.set();
+      if (pr || finished) setBurst((b) => b + 1);
       if (rest) timer.start(rest.seconds, rest.exercise);
       else if (/^(done|finish|discard)/i.test(clean)) timer.skip();
       scroll();

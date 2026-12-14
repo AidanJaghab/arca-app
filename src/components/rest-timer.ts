@@ -2,6 +2,8 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Vibration } from 'react-native';
 
+import { haptic } from './haptics';
+
 const native = Platform.OS !== 'web';
 
 if (native) {
@@ -69,6 +71,7 @@ export function useRestTimer() {
       const t = Date.now();
       setNow(t);
       if (t >= endsAt) {
+        haptic.rest();
         Vibration.vibrate([0, 400, 200, 400, 200, 400]);
         scheduled.current = null;
         setEndsAt(null);
