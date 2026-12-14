@@ -147,3 +147,49 @@ export function weekDays(sessions: Session[], now = new Date()) {
   }
   return days;
 }
+
+export function lastTime(sessions: Session[], anchorName: string, excludeId?: string) {
+  const prior = done(sessions).filter((s) => s.id !== excludeId);
+  for (const s of prior) {
+    const sets = s.exercises.filter((e) => matches(e.name, anchorName)).flatMap((e) => working(e.sets));
+    if (sets.length > 0) return { date: s.date, sets };
+  }
+  return null;
+}
+
+export function lastNote(sessions: Session[], anchorName: string) {
+  let found: { at: string; note: string } | null = null;
+  for (const s of sessions) {
+    for (const e of s.exercises) {
+      if (!matches(e.name, anchorName)) continue;
+      for (const set of e.sets) {
+        if (set.note && (!found || set.loggedAt > found.at)) found = { at: set.loggedAt, note: set.note };
+      }
+    }
+  }
+  return found?.note ?? null;
+}
+
+const MAIN_LIFTS = ALL_ANCHORS.filter((a) => a.role === 'primary');
+
+function scoreAt(sessions: Session[], cutoff: number) {
+  let total = 0;
+  for (const a of MAIN_LIFTS) {
+    let best = 0;
+    for (const s of done(sessions)) {
+      if (new Date(s.date).getTime() > cutoff) continue;
+      for (const e of s.exercises) {
+        if (!matches(e.name, a.name)) continue;
+        for (const set of working(e.sets)) if (set.weightLb > 0) best = Math.max(best, e1rm(set));
+      }
+    }
+    total += best;
+  }
+  return Math.round(total);
+}
+
+export function strengthScore(sessions: Session[], now = new Date()) {
+  const score = scoreAt(sessions, now.getTime());
+  const before = scoreAt(sessions, now.getTime() - 28 * 86400000);
+  return { score, change: before > 0 ? score - before : 0, lifts: MAIN_LIFTS.map((a) => a.name) };
+}

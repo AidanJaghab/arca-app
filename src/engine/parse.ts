@@ -13,7 +13,8 @@ export type Intent =
   | { kind: 'discard' }
   | { kind: 'help' }
   | { kind: 'why' }
-  | { kind: 'plates'; total: number; bar?: number }
+  | { kind: 'plates'; total: number; bar?: number; barName?: 'ez' | 'trap' | 'womens' | 'smith' }
+  | { kind: 'reopen' }
   | { kind: 'injury'; area: Area }
   | { kind: 'recovered'; area: Area }
   | { kind: 'gym'; name: string }
@@ -121,7 +122,13 @@ export function parseMessage(input: string): Intent {
   if (weigh) return { kind: 'bodyweight', value: Number(weigh[1]) };
 
   const plates = t.match(/^plates?\s+(\d+(?:\.\d+)?)(?:\s*(?:lbs?)?\s*(?:bar|on|with)\s*(\d+(?:\.\d+)?))?/);
-  if (plates) return { kind: 'plates', total: Number(plates[1]), bar: plates[2] ? Number(plates[2]) : undefined };
+  if (plates) {
+    const named = t.match(/\b(ez|curl bar|trap|hex|women'?s|smith)\b/);
+    const barName = named
+      ? named[1] === 'curl bar' ? 'ez' : named[1] === 'hex' ? 'trap' : named[1].startsWith('women') ? 'womens' : (named[1] as 'ez' | 'trap' | 'smith')
+      : undefined;
+    return { kind: 'plates', total: Number(plates[1]), bar: plates[2] ? Number(plates[2]) : undefined, barName };
+  }
 
   const gym = text.match(/^(?:gym|i'?m at|i am at|at|switch(?:ing)? to|new gym:?)\s+(.+)$/i);
   if (gym && !detectDay(gym[1])) return { kind: 'gym', name: gym[1].trim() };
@@ -133,10 +140,11 @@ export function parseMessage(input: string): Intent {
 
   if (/^why\b/.test(t) || has(t, ['why this weight', 'where does', 'how did you get'])) return { kind: 'why' };
 
+  if (/^(reopen|resume|unfinish|not done|keep going|i'?m not done)\b/.test(t) || has(t, ['reopen'])) return { kind: 'reopen' };
   if (has(t, ['undo', 'delete last', 'remove last', 'oops'])) return { kind: 'undo' };
   if (has(t, ['discard', 'cancel workout', 'scrap'])) return { kind: 'discard' };
   if (has(t, ['done', 'finish', 'finished', 'end workout', "that's it", 'thats it'])) return { kind: 'finish' };
-  if (has(t, ['next', 'skip', 'move on'])) return { kind: 'next' };
+  if (has(t, ['next', 'skip', 'move on', 'taken', 'occupied', 'busy', 'in use', 'come back'])) return { kind: 'next' };
   if (has(t, ['help', 'commands', 'how do i'])) return { kind: 'help' };
   if (has(t, ['today', "what's today", 'whats today', 'what should i', 'what do i', 'workout', 'train', 'lift'])) {
     const day = detectDay(t);

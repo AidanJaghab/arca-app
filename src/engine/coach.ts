@@ -196,6 +196,15 @@ export function isPR(sessions: Session[], anchorName: string, set: LoggedSet) {
   return best !== null && e1rm(set) > e1rm(best);
 }
 
+export const BARS = {
+  standard: { lb: 45, kg: 20, label: 'Olympic bar' },
+  ez: { lb: 25, kg: 10, label: 'EZ bar' },
+  trap: { lb: 55, kg: 25, label: 'Trap bar' },
+  womens: { lb: 35, kg: 15, label: "Women's bar" },
+} as const;
+
+export type BarName = keyof typeof BARS;
+
 const PLATES = { lb: [45, 35, 25, 10, 5, 2.5], kg: [25, 20, 15, 10, 5, 2.5, 1.25] };
 
 export function platesPerSide(total: number, bar = getUnit() === 'kg' ? 20 : 45) {
