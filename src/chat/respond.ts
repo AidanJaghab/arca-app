@@ -3,7 +3,7 @@ import { anchorInText, currentPrescription, nextPrescription, setsLogged, sugges
 import { setText, targetLine } from '@/engine/format';
 import { parseMessage } from '@/engine/parse';
 import { DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS } from '@/engine/program';
-import type { DayType, Emphasis, Prescription, Session } from '@/engine/types';
+import type { DayType, Prescription, Session } from '@/engine/types';
 import type { ChatAction, ChatMessage, useStore } from '@/storage/sessions';
 
 type Store = ReturnType<typeof useStore>;
@@ -17,18 +17,11 @@ const SHORT_LABELS: Record<DayType, string> = {
   legs: 'Legs',
 };
 
-export const ABOUT: Record<Emphasis, string> = {
-  calibration: 'First time on this day, so we find honest starting weights. Stop every lift with about 2 reps left.',
-  heavy: 'Heavy day: fewer reps, more weight, long rests.',
-  moderate_hypertrophy: 'Moderate day: one heavier set, then moderate reps.',
-  high_volume: 'High volume day: one lighter primer, then high reps.',
-};
-
 export const DAY_ACTIONS: ChatAction[] = DAY_TYPES.map((d) => ({ label: SHORT_LABELS[d], send: SHORT_LABELS[d] }));
 
 export const GREETING: Reply = {
   from: 'arca',
-  text: "I'm Arca. Tell me what you're training, or ask what's today. Log sets by typing them, like 225x5.",
+  text: 'What are we training?',
   actions: [{ label: "What's today?", send: "What's today?" }, ...DAY_ACTIONS],
 };
 
@@ -44,9 +37,8 @@ function repChoices(p: Prescription, weight: number | null): ChatAction[] {
 
 function exercisePrompt(p: Prescription, session: Session, lead = ''): Reply {
   const done = setsLogged(session, p.anchor.name);
-  const progress = done > 0 ? ` (${done} of ${targetSets(p)} sets done)` : '';
-  const hint = p.loadLb === null ? ' Type your set like 135x5.' : '';
-  return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}. ${p.reason}${hint}`, {
+  const progress = done > 0 ? ` (${done}/${targetSets(p)})` : '';
+  return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}`, {
     actions: [...repChoices(p, p.loadLb), { label: 'Next exercise', send: 'next' }],
   });
 }
@@ -56,7 +48,7 @@ function openSession(store: Store) {
 }
 
 const noWorkout = () =>
-  arca('No workout is open. Which day are you training?', {
+  arca('No workout open. Pick a day.', {
     actions: [{ label: "What's today?", send: "What's today?" }, ...DAY_ACTIONS],
   });
 
@@ -71,7 +63,7 @@ export function respond(input: string, store: Store): Reply[] {
       const named = anchorInText(intent.text, open.dayType);
       const current = named ? plan.find((p) => p.anchor.name === named.name) : currentPrescription(plan, open);
       if (!current) {
-        return [arca('Every exercise is done. Name the exercise to add another set, or say done to finish.', {
+        return [arca('All exercises done.', {
           actions: [{ label: 'Finish workout', send: 'done' }],
         })];
       }
@@ -85,7 +77,7 @@ export function respond(input: string, store: Store): Reply[] {
       const updated = store.logSet(open.id, current.anchor.name, set);
       const count = setsLogged(updated, current.anchor.name);
       const target = targetSets(current);
-      const logged = `Logged ${current.anchor.name}: ${setText(set)} (set ${count} of ${target}).`;
+      const logged = `${current.anchor.name} ${setText(set)} (${count}/${target})`;
       if (count < target) {
         return [arca(logged, {
           actions: [...repChoices(current, set.weightLb), { label: 'Next exercise', send: 'next' }],
@@ -94,21 +86,21 @@ export function respond(input: string, store: Store): Reply[] {
       const next = nextPrescription(plan, updated, current.anchor.name);
       if (!next || setsLogged(updated, next.anchor.name) >= targetSets(next)) {
         store.setFocus(open.id, undefined);
-        return [arca(`${logged} That's every exercise. Say done to save the workout.`, {
+        return [arca(`${logged}\nAll exercises done.`, {
           actions: [{ label: 'Finish workout', send: 'done' }],
         })];
       }
       store.setFocus(open.id, next.anchor.name);
-      return [exercisePrompt(next, updated, `${logged}\n\nNext up: `)];
+      return [exercisePrompt(next, updated, `${logged}\nNext: `)];
     }
 
     case 'start': {
       if (open && open.dayType === intent.dayType) {
         const current = currentPrescription(planSession(open, store.readSessions()), open);
-        return current ? [exercisePrompt(current, open, "You're already on this one. ")] : [noWorkout()];
+        return current ? [exercisePrompt(current, open)] : [noWorkout()];
       }
       if (open) {
-        return [arca(`Your ${DAY_LABELS[open.dayType]} workout is still open. Finish it or discard it first.`, {
+        return [arca(`${DAY_LABELS[open.dayType]} is still open.`, {
           actions: [
             { label: 'Finish it', send: 'done' },
             { label: 'Discard it', send: 'discard' },
@@ -119,15 +111,13 @@ export function respond(input: string, store: Store): Reply[] {
       const session = store.start(intent.dayType, emphasis);
       const first = planSession(session, store.readSessions())[0];
       return [
-        arca(`${DAY_LABELS[intent.dayType]}, ${EMPHASIS_LABELS[emphasis].toLowerCase()} day. ${ABOUT[emphasis]}`, {
-          card: { sessionId: session.id },
-        }),
-        exercisePrompt(first, session, 'First up: '),
+        arca('', { card: { sessionId: session.id } }),
+        exercisePrompt(first, session),
       ];
     }
 
     case 'ambiguous_pull':
-      return [arca('Pull 1 (hinge) or Pull 2 (back and biceps)?', {
+      return [arca('Which pull?', {
         actions: [
           { label: 'Pull 1', send: 'Pull 1' },
           { label: 'Pull 2', send: 'Pull 2' },
@@ -137,12 +127,12 @@ export function respond(input: string, store: Store): Reply[] {
     case 'suggest': {
       if (open) {
         const current = currentPrescription(planSession(open, store.readSessions()), open);
-        if (current) return [exercisePrompt(current, open, `You're mid ${DAY_LABELS[open.dayType]}. `)];
+        if (current) return [exercisePrompt(current, open)];
       }
       const day = suggestDay(store.readSessions());
       const { emphasis } = planDay(day, store.readSessions());
       return [arca(
-        `Today: ${DAY_LABELS[day]}, ${EMPHASIS_LABELS[emphasis].toLowerCase()} day. It's the one you've gone longest without.`,
+        `Today: ${DAY_LABELS[day]} · ${EMPHASIS_LABELS[emphasis]}`,
         { actions: [{ label: `Start ${SHORT_LABELS[day]}`, send: SHORT_LABELS[day] }, ...DAY_ACTIONS.filter((a) => a.send !== SHORT_LABELS[day])] },
       )];
     }
@@ -153,20 +143,20 @@ export function respond(input: string, store: Store): Reply[] {
       const current = currentPrescription(plan, open);
       const next = current ? nextPrescription(plan, open, current.anchor.name) : null;
       if (!next) {
-        return [arca("That's the last exercise. Say done to save the workout.", {
+        return [arca('Last exercise.', {
           actions: [{ label: 'Finish workout', send: 'done' }],
         })];
       }
       store.setFocus(open.id, next.anchor.name);
-      return [exercisePrompt(next, open, 'Next up: ')];
+      return [exercisePrompt(next, open, 'Next: ')];
     }
 
     case 'undo': {
       if (!open) return [noWorkout()];
       const removed = store.undoLast(open.id);
-      if (!removed) return [arca('Nothing logged yet, so nothing to undo.')];
+      if (!removed) return [arca('Nothing to undo.')];
       store.setFocus(open.id, removed.exercise);
-      return [arca(`Removed ${removed.exercise}: ${setText(removed.set)}.`)];
+      return [arca(`Removed ${removed.exercise} ${setText(removed.set)}`)];
     }
 
     case 'finish': {
@@ -174,30 +164,30 @@ export function respond(input: string, store: Store): Reply[] {
       const sets = open.exercises.reduce((n, e) => n + e.sets.length, 0);
       if (sets === 0) {
         store.discard(open.id);
-        return [arca('Nothing was logged, so I closed it without saving.')];
+        return [arca('Nothing logged. Closed.')];
       }
       store.finish(open.id);
       const next = planDay(open.dayType, store.readSessions()).emphasis;
       return [arca(
-        `Saved. ${sets} sets across ${open.exercises.length} exercises. Next ${DAY_LABELS[open.dayType]} day is ${EMPHASIS_LABELS[next].toLowerCase()}.`,
-        { actions: [{ label: "What's next time?", send: "What's today?" }] },
+        `Saved. ${sets} sets. Next ${DAY_LABELS[open.dayType]}: ${EMPHASIS_LABELS[next]}.`,
+        { actions: [{ label: "What's today?", send: "What's today?" }] },
       )];
     }
 
     case 'discard': {
       if (!open) return [noWorkout()];
       store.discard(open.id);
-      return [arca(`Discarded your ${DAY_LABELS[open.dayType]} workout. Nothing was saved.`)];
+      return [arca('Discarded.')];
     }
 
     case 'help':
       return [arca(
-        'Name a day to start (push, pull 1, pull 2, shoulders, legs). Log sets like 225x5, 225 for 5, 2 left, or bw x 10. Add "note: seat 4" to save a note. Put an exercise name in front to log to it, like curl 30x12. Say next, undo, done or discard.',
+        'Days: push, pull 1, pull 2, shoulders, legs\nSets: 225x5 · 225x5 2 left · bw x 10 · curl 30x12 · 185x8 note: seat 4\nCommands: next · undo · done · discard',
       )];
 
     default:
       return [arca(
-        "I can't answer questions yet. That comes with the AI coach. For now, name a day, log a set like 225x5, or say next, undo or done.",
+        'Questions are coming soon. Try a day, a set like 225x5, or next, undo, done.',
         { actions: [{ label: 'Help', send: 'help' }] },
       )];
   }

@@ -15,9 +15,8 @@ import {
 import { GREETING, respond } from '@/chat/respond';
 import { usePalette } from '@/components/theme';
 import { WorkoutCard } from '@/components/workout-card';
-import { planSession } from '@/engine/coach';
+import { lbText, planSession } from '@/engine/coach';
 import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
-import { targetLine } from '@/engine/format';
 import { useStore, type ChatMessage } from '@/storage/sessions';
 
 export default function Chat() {
@@ -70,9 +69,11 @@ export default function Chat() {
           const session = item.card ? store.sessions.find((s) => s.id === item.card?.sessionId) : undefined;
           return (
             <View style={[styles.message, mine ? styles.mine : styles.theirs]}>
-              <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
-                <Text style={[styles.text, { color: mine ? c.accentText : c.text }]}>{item.text}</Text>
-              </View>
+              {item.text !== '' && (
+                <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
+                  <Text style={[styles.text, { color: mine ? c.accentText : c.text }]}>{item.text}</Text>
+                </View>
+              )}
               {session && <WorkoutCard session={session} sessions={store.sessions} />}
               {item === lastArca && item.actions && item.actions.length > 0 && (
                 <View style={styles.actions}>
@@ -94,10 +95,8 @@ export default function Chat() {
       {open && current && (
         <View style={[styles.now, { backgroundColor: c.chip, borderColor: c.border }]}>
           <Text style={{ color: c.accent, fontWeight: '700' }} numberOfLines={1}>
-            {current.anchor.name} · set {Math.min(setsLogged(open, current.anchor.name) + 1, targetSets(current))} of {targetSets(current)}
-          </Text>
-          <Text style={{ color: c.muted }} numberOfLines={1}>
-            {targetLine(current)}
+            {current.anchor.name} · set {Math.min(setsLogged(open, current.anchor.name) + 1, targetSets(current))}/{targetSets(current)}
+            {current.loadLb !== null ? ` · ${lbText(current.loadLb)}` : ''}
           </Text>
         </View>
       )}
@@ -107,7 +106,7 @@ export default function Chat() {
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={() => send(draft)}
-          placeholder={open ? 'Log a set, like 225x5' : 'Push, pull 1, legs, or what’s today?'}
+          placeholder={open ? '225x5' : 'Push, legs, what’s today?'}
           placeholderTextColor={c.muted}
           returnKeyType="send"
           style={[styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
