@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { nextEmphasis, planDay, prescribeAnchor } from '../coach';
+import { targetLine } from '../format';
 import { matches } from '../matching';
 import { TEMPLATES } from '../program';
 import type { Emphasis, LoggedSet, Session } from '../types';
@@ -114,5 +115,15 @@ describe('planDay', () => {
   test('in-progress sessions do not advance the rotation', () => {
     const open: Session = { ...session('2026-12-02', 'calibration', {}), status: 'in_progress' };
     expect(planDay('pull_1', [open]).emphasis).toBe('calibration');
+  });
+});
+
+describe('bodyweight', () => {
+  test('shows bodyweight instead of 0 lb', () => {
+    const cal = session('2026-12-01', 'calibration', { 'Pull-Up': [[0, 8], [0, 7]] });
+    const p = prescribeAnchor(TEMPLATES.pull_1[2], 'heavy', [cal]);
+    expect(p.loadLb).toBe(0);
+    expect(p.reason).toContain('Same as your bodyweight x 8');
+    expect(targetLine(p)).toBe('3 x 8-10 at bodyweight');
   });
 });

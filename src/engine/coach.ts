@@ -12,6 +12,8 @@ import type { Anchor, DayType, Emphasis, LoggedSet, Prescription, Session } from
 
 type Actual = { date: string; emphasis: Emphasis; sets: LoggedSet[] };
 
+export const lbText = (lb: number) => (lb === 0 ? 'bodyweight' : `${lb} lb`);
+
 export const roundLoad = (lb: number) => Math.round(lb / 5) * 5;
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -89,8 +91,8 @@ export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: S
       loadLb: hitTop ? work.weight + anchor.loadStepLb : work.weight,
       basis: 'progression',
       reason: hitTop
-        ? `Last ${label} day you hit ${repRange[1]}+ reps on every set at ${work.weight} lb. Add ${anchor.loadStepLb} lb and build back up from ${repRange[0]} reps.`
-        : `Last ${label} day: ${reps} reps at ${work.weight} lb. Same weight, beat those reps. Add ${anchor.loadStepLb} lb once every set hits ${repRange[1]}.`,
+        ? `Last ${label} day you hit ${repRange[1]}+ reps on every set at ${lbText(work.weight)}. Add ${anchor.loadStepLb} lb and build back up from ${repRange[0]} reps.`
+        : `Last ${label} day: ${reps} reps at ${lbText(work.weight)}. Same weight, beat those reps. Add ${anchor.loadStepLb} lb once every set hits ${repRange[1]}.`,
     };
   }
 
@@ -103,7 +105,7 @@ export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: S
       topSetLb: null,
       loadLb: roundLoad(ref.weightLb * pct),
       basis: 'conversion',
-      reason: `First ${label} day for this lift. Starting at ${Math.round(pct * 100)}% of your ${ref.weightLb} lb x ${ref.reps} from ${day(latest.date)}. Adjust by feel.`,
+      reason: `First ${label} day for this lift. ${ref.weightLb === 0 ? 'Same as' : `Starting at ${Math.round(pct * 100)}% of`} your ${lbText(ref.weightLb)} x ${ref.reps} from ${day(latest.date)}. Adjust by feel.`,
     };
   }
 
@@ -124,4 +126,9 @@ export function planDay(dayType: DayType, sessions: Session[]) {
     emphasis,
     prescriptions: TEMPLATES[dayType].map((anchor) => prescribeAnchor(anchor, emphasis, completed)),
   };
+}
+
+export function planSession(session: Session, sessions: Session[]) {
+  const completed = completedOfType(sessions, session.dayType);
+  return TEMPLATES[session.dayType].map((anchor) => prescribeAnchor(anchor, session.emphasis, completed));
 }

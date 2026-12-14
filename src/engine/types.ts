@@ -31,6 +31,7 @@ export type Session = {
   emphasis: Emphasis;
   status: 'in_progress' | 'completed';
   exercises: LoggedExercise[];
+  focus?: string;
 };
 
 export type RepRange = [number, number];

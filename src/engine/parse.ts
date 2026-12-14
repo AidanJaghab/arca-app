@@ -1,0 +1,101 @@
+import type { DayType } from './types';
+
+export type Intent =
+  | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string }
+  | { kind: 'start'; dayType: DayType }
+  | { kind: 'ambiguous_pull' }
+  | { kind: 'suggest' }
+  | { kind: 'next' }
+  | { kind: 'undo' }
+  | { kind: 'finish' }
+  | { kind: 'discard' }
+  | { kind: 'help' }
+  | { kind: 'unknown' };
+
+const DAY_PHRASES: [DayType, string[]][] = [
+  ['pull_1', ['pull 1', 'pull1', 'pull one', 'first pull', 'hinge', 'deadlift']],
+  ['pull_2', ['pull 2', 'pull2', 'pull two', 'second pull', 'back and bicep', 'back day', 'row', 'lat', 'bicep']],
+  ['push', ['push', 'chest', 'bench', 'incline', 'tricep']],
+  ['shoulders', ['shoulder', 'delt', 'ohp', 'overhead press']],
+  ['legs', ['leg', 'squat', 'quad', 'hamstring', 'calf', 'calves']],
+];
+
+const has = (t: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}\\b`).test(t));
+
+export function detectDay(text: string): DayType | 'ambiguous_pull' | null {
+  const t = ` ${text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')} `;
+  let best: { len: number; day: DayType } | null = null;
+  for (const [day, phrases] of DAY_PHRASES) {
+    for (const p of phrases) {
+      if (new RegExp(`\\b${p}s?\\b`).test(t) && (!best || p.length > best.len)) best = { len: p.length, day };
+    }
+  }
+  if (best) return best.day;
+  return /\bpull/.test(t) ? 'ambiguous_pull' : null;
+}
+
+const SET = /(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)?\s*(?:x|×|\*|for|by)\s*(\d+)(?:\s*reps?)?/i;
+const SET_REVERSED = /(\d+)\s*reps?\s*(?:at|@|with)\s*(\d+(?:\.\d+)?)/i;
+const BODYWEIGHT = /\b(?:bw|bodyweight)\s*(?:x|×|\*|for)\s*(\d+)/i;
+const RIR = /(?:\brir\s*(\d+))|(?:(\d+)\s*(?:reps?\s*)?(?:left|in (?:the )?tank|rir)\b)/i;
+const NOTE = /\bnote:?\s*(.+)$/i;
+
+function parseSet(text: string): Intent | null {
+  let weightLb: number;
+  let reps: number;
+  let rest = text;
+  const bw = text.match(BODYWEIGHT);
+  const fwd = text.match(SET);
+  const rev = text.match(SET_REVERSED);
+  if (bw) {
+    weightLb = 0;
+    reps = Number(bw[1]);
+    rest = text.replace(bw[0], ' ');
+  } else if (rev) {
+    weightLb = Number(rev[2]);
+    reps = Number(rev[1]);
+    rest = text.replace(rev[0], ' ');
+  } else if (fwd) {
+    weightLb = Number(fwd[1]);
+    reps = Number(fwd[2]);
+    rest = text.replace(fwd[0], ' ');
+  } else {
+    return null;
+  }
+  if (!(reps > 0) || reps > 100 || weightLb > 2000) return null;
+
+  const noteMatch = rest.match(NOTE);
+  const note = noteMatch?.[1].trim() || undefined;
+  if (noteMatch) rest = rest.replace(noteMatch[0], ' ');
+  const rirMatch = rest.match(RIR);
+  const rirValue = rirMatch ? Number(rirMatch[1] ?? rirMatch[2]) : undefined;
+  const rir = rirValue !== undefined && rirValue <= 10 ? rirValue : undefined;
+
+  return { kind: 'log', weightLb, reps, rir, note, text };
+}
+
+export function parseMessage(input: string): Intent {
+  const text = input.trim();
+  const t = text.toLowerCase();
+  if (!t) return { kind: 'unknown' };
+
+  const set = parseSet(text);
+  if (set) return set;
+
+  if (has(t, ['undo', 'delete last', 'remove last', 'oops'])) return { kind: 'undo' };
+  if (has(t, ['discard', 'cancel workout', 'scrap'])) return { kind: 'discard' };
+  if (has(t, ['done', 'finish', 'finished', 'end workout', "that's it", 'thats it'])) return { kind: 'finish' };
+  if (has(t, ['next', 'skip', 'move on'])) return { kind: 'next' };
+  if (has(t, ['help', 'commands', 'how do i'])) return { kind: 'help' };
+  if (has(t, ['today', "what's today", 'whats today', 'what should i', 'what do i', 'workout', 'train', 'lift'])) {
+    const day = detectDay(t);
+    if (day === 'ambiguous_pull') return { kind: 'ambiguous_pull' };
+    if (day) return { kind: 'start', dayType: day };
+    return { kind: 'suggest' };
+  }
+
+  const day = detectDay(t);
+  if (day === 'ambiguous_pull') return { kind: 'ambiguous_pull' };
+  if (day) return { kind: 'start', dayType: day };
+  return { kind: 'unknown' };
+}
