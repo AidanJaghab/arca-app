@@ -1,9 +1,14 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '@/components/ui';
+import { respond } from '@/chat/respond';
+import { PressableScale } from '@/components/motion';
+import { Button, Card } from '@/components/ui';
 import { usePalette } from '@/components/theme';
 import { setText } from '@/engine/format';
+import { alternatives, EQUIPMENT_LABELS, findExercise } from '@/engine/catalog';
+import { planSession } from '@/engine/coach';
+import { DAY_LABELS } from '@/engine/program';
 import { LIBRARY } from '@/engine/library';
 import { liftHistory } from '@/engine/stats';
 import { getUnit, shown } from '@/engine/units';
@@ -14,7 +19,17 @@ const short = (iso: string) => new Date(iso).toLocaleDateString(undefined, { mon
 export default function Lift() {
   const c = usePalette();
   const { name } = useLocalSearchParams<{ name: string }>();
-  const { sessions } = useStore();
+  const store = useStore();
+  const { sessions } = store;
+  const exercise = findExercise(name);
+  const swaps = alternatives(name);
+  const open = sessions.find((s) => s.status === 'in_progress');
+  const inPlan = open ? planSession(open, sessions, store.settings.injuries).some((p) => p.anchor.name === name) : false;
+  const add = () => {
+    const { replies } = respond(name, store);
+    store.addMessages([{ from: 'user', text: `Add ${name}` }, ...replies]);
+    router.navigate('/');
+  };
   const history = liftHistory(sessions, name);
   const recent = history.slice(-12);
   const top = Math.max(1, ...recent.map((p) => p.e1rm));
@@ -26,6 +41,21 @@ export default function Lift() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Stack.Screen options={{ title: name }} />
+
+      {exercise && (
+        <View style={styles.tags}>
+          {[EQUIPMENT_LABELS[exercise.equipment], ...exercise.muscles.map((m) => m.charAt(0).toUpperCase() + m.slice(1)), exercise.compound ? 'Compound' : 'Isolation'].map((t) => (
+            <Text key={t} style={[styles.tag, { backgroundColor: c.chip, color: c.accent }]}>
+              {t}
+            </Text>
+          ))}
+        </View>
+      )}
+
+      {open && !inPlan && <Button label={`Add to ${DAY_LABELS[open.dayType]}`} onPress={add} />}
+      {open && inPlan && (
+        <Text style={{ color: c.muted }}>Already in today&apos;s {DAY_LABELS[open.dayType]}. Type its name in the Coach to jump to it.</Text>
+      )}
 
       {last && first && (
         <Card title="Estimated max">
@@ -80,13 +110,18 @@ export default function Lift() {
         </Card>
       )}
 
-      {LIBRARY[name] && (
+      {swaps.length > 0 && (
         <Card title="Swap options">
-          <Text style={{ color: c.muted }}>Same movement pattern, if your gym doesn&apos;t have this or it&apos;s taken:</Text>
-          {LIBRARY[name].swaps.map((swap) => (
-            <Text key={swap} style={{ color: c.text }}>
-              • {swap}
-            </Text>
+          <Text style={{ color: c.muted }}>Same movement, if your gym doesn&apos;t have this or it&apos;s taken. Each one keeps its own history.</Text>
+          {swaps.map((x) => (
+            <PressableScale
+              key={x.name}
+              scaleTo={0.98}
+              onPress={() => router.push({ pathname: '/lift/[name]', params: { name: x.name } })}
+              style={[styles.row, { borderColor: c.border }]}>
+              <Text style={{ color: c.text, fontWeight: '600' }}>{x.name}</Text>
+              <Text style={{ color: c.muted }}>{EQUIPMENT_LABELS[x.equipment]} ›</Text>
+            </PressableScale>
           ))}
         </Card>
       )}
@@ -101,5 +136,7 @@ const styles = StyleSheet.create({
   barArea: { flex: 1, width: '100%', justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: 4 },
   label: { fontSize: 10 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tag: { fontSize: 13, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
 });

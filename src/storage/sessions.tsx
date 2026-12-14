@@ -50,6 +50,8 @@ type Store = {
   undoLast: (sessionId: string) => { exercise: string; set: LoggedSet } | null;
   finish: (sessionId: string) => void;
   reopen: (sessionId: string) => void;
+  addExtra: (sessionId: string, exercise: string) => void;
+  swap: (sessionId: string, from: string, to: string) => void;
   discard: (sessionId: string) => void;
   addMessages: (messages: Omit<ChatMessage, 'id'>[]) => void;
   pending: number;
@@ -174,6 +176,17 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       },
       finish: (sessionId) => {
         edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined, finishedAt: now() }));
+      },
+      addExtra: (sessionId, exercise) => {
+        edit(sessionId, (s) => ({ ...s, extras: [...new Set([...(s.extras ?? []), exercise])], focus: exercise }));
+      },
+      swap: (sessionId, from, to) => {
+        edit(sessionId, (s) => {
+          const swaps = { ...(s.swaps ?? {}) };
+          if (from === to) delete swaps[from];
+          else swaps[from] = to;
+          return { ...s, swaps, focus: to };
+        });
       },
       reopen: (sessionId) => {
         edit(sessionId, (s) => ({ ...s, status: 'in_progress', finishedAt: undefined }));

@@ -1,39 +1,94 @@
 import { router } from 'expo-router';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { PressableScale } from '@/components/motion';
 import { usePalette } from '@/components/theme';
-import { DAY_LABELS, DAY_TYPES, TEMPLATES } from '@/engine/program';
-import { personalRecords } from '@/engine/stats';
+import { CATALOG, EQUIPMENT_LABELS, searchExercises, type Equipment } from '@/engine/catalog';
+import { MUSCLES } from '@/engine/stats';
+import type { Muscle } from '@/engine/types';
 import { useStore } from '@/storage/sessions';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const EQUIPMENT = Object.keys(EQUIPMENT_LABELS) as Equipment[];
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const c = usePalette();
+  return (
+    <PressableScale
+      onPress={onPress}
+      style={[styles.chip, { backgroundColor: on ? c.accent : c.card, borderColor: on ? c.accent : c.border }]}>
+      <Text style={{ color: on ? c.accentText : c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
+    </PressableScale>
+  );
+}
 
 export default function Library() {
   const c = usePalette();
   const { sessions } = useStore();
-  const logged = new Set(personalRecords(sessions).map((r) => r.anchor.name));
-  const sections = DAY_TYPES.map((d) => ({ title: DAY_LABELS[d], data: TEMPLATES[d] }));
+  const [query, setQuery] = useState('');
+  const [muscle, setMuscle] = useState<Muscle | undefined>();
+  const [equipment, setEquipment] = useState<Equipment | undefined>();
+  const [mine, setMine] = useState(false);
+
+  const logged = useMemo(() => {
+    const names = new Set<string>();
+    for (const s of sessions) for (const e of s.exercises) if (e.sets.length > 0) names.add(e.name);
+    return names;
+  }, [sessions]);
+
+  const results = searchExercises(query, { muscle, equipment }).filter((e) => !mine || logged.has(e.name));
+  const sorted = [...results].sort((a, b) => Number(logged.has(b.name)) - Number(logged.has(a.name)) || a.name.localeCompare(b.name));
 
   return (
-    <SectionList
-      sections={sections}
-      keyExtractor={(a) => a.name}
+    <FlatList
+      data={sorted}
+      keyExtractor={(e) => e.name}
       contentContainerStyle={styles.page}
-      stickySectionHeadersEnabled={false}
-      renderSectionHeader={({ section }) => <Text style={[styles.section, { color: c.muted }]}>{section.title}</Text>}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      initialNumToRender={20}
+      ListHeaderComponent={
+        <View style={{ gap: 10, marginBottom: 6 }}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={`Search ${CATALOG.length} exercises`}
+            placeholderTextColor={c.muted}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            style={[styles.search, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+            <Chip label="Logged" on={mine} onPress={() => setMine(!mine)} />
+            {MUSCLES.map((m) => (
+              <Chip key={m} label={cap(m)} on={muscle === m} onPress={() => setMuscle(muscle === m ? undefined : m)} />
+            ))}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+            {EQUIPMENT.map((k) => (
+              <Chip key={k} label={EQUIPMENT_LABELS[k]} on={equipment === k} onPress={() => setEquipment(equipment === k ? undefined : k)} />
+            ))}
+          </ScrollView>
+          <Text style={{ color: c.muted, fontSize: 13 }}>
+            {sorted.length} {sorted.length === 1 ? 'exercise' : 'exercises'}
+          </Text>
+        </View>
+      }
+      ListEmptyComponent={<Text style={{ color: c.muted, textAlign: 'center', marginTop: 24 }}>Nothing matches. Try fewer filters.</Text>}
       renderItem={({ item }) => (
-        <Pressable
+        <PressableScale
+          scaleTo={0.98}
           onPress={() => router.push({ pathname: '/lift/[name]', params: { name: item.name } })}
-          style={({ pressed }) => [styles.row, { backgroundColor: c.card, borderColor: c.border, opacity: pressed ? 0.7 : 1 }]}>
+          style={[styles.row, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={{ flexShrink: 1, gap: 2 }}>
             <Text style={[styles.name, { color: c.text }]}>{item.name}</Text>
             <Text style={{ color: c.muted }}>
-              {item.muscles.map(cap).join(', ')}
-              {item.machine ? ' · machine' : ''}
+              {EQUIPMENT_LABELS[item.equipment]} · {item.muscles.map(cap).join(', ')}
             </Text>
           </View>
           {logged.has(item.name) && <Text style={[styles.tag, { backgroundColor: c.chip, color: c.accent }]}>Logged</Text>}
-        </Pressable>
+        </PressableScale>
       )}
     />
   );
@@ -41,7 +96,9 @@ export default function Library() {
 
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 8, paddingBottom: 40 },
-  section: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', marginTop: 12, marginBottom: 2 },
+  search: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
+  chips: { gap: 8, paddingRight: 16 },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   row: { borderWidth: 1, borderRadius: 14, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   name: { fontSize: 16, fontWeight: '600' },
   tag: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },

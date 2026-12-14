@@ -1,9 +1,10 @@
 import { BARS, isPR, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
+import { alternatives, exerciseInText, findExercise, splitSwap } from '@/engine/catalog';
 import { parseMessage } from '@/engine/parse';
 import { lastNote } from '@/engine/stats';
-import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS } from '@/engine/program';
+import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS, TEMPLATES } from '@/engine/program';
 import type { Area, DayType, Prescription, Session } from '@/engine/types';
 import { getUnit, shown, shownLoad, toLb, weightText } from '@/engine/units';
 import type { ChatAction, ChatMessage, useStore } from '@/storage/sessions';
@@ -51,7 +52,7 @@ function exercisePrompt(p: Prescription, session: Session, lead = '', history: S
       : [];
   const note = done === 0 ? lastNote(history, p.anchor.name) : null;
   return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}${note ? `\nYour note: ${note}` : ''}`, {
-    actions: [...repChoices(p, p.loadLb), ...warm, ...why, { label: 'Next exercise', send: 'next' }],
+    actions: [...repChoices(p, p.loadLb), ...warm, ...why, { label: 'Next exercise', send: 'next' }, { label: 'Swap', send: `swap ${p.anchor.name}` }],
   });
 }
 
@@ -75,23 +76,37 @@ export function respond(input: string, store: Store): Response {
   const open = store.readSessions().find((s) => s.status === 'in_progress');
   const plan = (s: Session) => planSession(s, store.readSessions(), store.readSettings().injuries);
 
-  if (open && (intent.kind === 'start' || intent.kind === 'unknown') && !DAY_ONLY.test(input.trim().toLowerCase())) {
-    const named = anchorInText(input, open.dayType);
-    const p = named ? plan(open).find((x) => x.anchor.name === named.name) : undefined;
-    if (p) {
-      store.setFocus(open.id, p.anchor.name);
-      return only(prompt(p, open, p.skipped ? `Heads up, this loads your ${p.skipped}. ` : ''));
+  const resolve = (text: string, s: Session): { p: Prescription; session: Session; added: boolean } | null => {
+    const prescriptions = plan(s);
+    const clean = text.replace(/\bnote:?.*$/i, '');
+    const found = exerciseInText(clean, prescriptions.map((x) => x.anchor.name));
+    if (found) {
+      const hit = prescriptions.find((x) => x.anchor.name === found.name);
+      if (hit) return { p: hit, session: s, added: false };
+      store.addExtra(s.id, found.name);
+      const refreshed = store.readSessions().find((x) => x.id === s.id) ?? s;
+      const p = plan(refreshed).find((x) => x.anchor.name === found.name);
+      return p ? { p, session: refreshed, added: true } : null;
+    }
+    const named = anchorInText(clean, s.dayType);
+    const p = named ? prescriptions.find((x) => x.anchor.name === named.name) : undefined;
+    return p ? { p, session: s, added: false } : null;
+  };
+
+  if (open && ['start', 'unknown', 'ambiguous_pull', 'suggest'].includes(intent.kind) && !DAY_ONLY.test(input.trim().toLowerCase())) {
+    const r = resolve(input, open);
+    if (r) {
+      if (!r.added) store.setFocus(open.id, r.p.anchor.name);
+      const lead = r.added ? 'Added to today. ' : r.p.skipped ? `Heads up, this loads your ${r.p.skipped}. ` : '';
+      return only(prompt(r.p, r.session, lead));
     }
   }
 
   switch (intent.kind) {
     case 'log': {
       if (!open) return only(noWorkout());
-      const prescriptions = plan(open);
-      const named = anchorInText(intent.text, open.dayType);
-      const current = named
-        ? prescriptions.find((p) => p.anchor.name === named.name)
-        : currentPrescription(prescriptions, open);
+      const r = resolve(intent.text, open);
+      const current = r ? r.p : currentPrescription(plan(open), open);
       if (!current) return only(arca('All exercises done.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
 
       const set = {
@@ -185,7 +200,9 @@ export function respond(input: string, store: Store): Response {
       if (!next) return only(arca('Last exercise.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
       store.setFocus(open.id, next.anchor.name);
       const unfinished = current && !current.skipped && setsLogged(open, current.anchor.name) < targetSets(current);
-      return only(prompt(next, open, unfinished ? `${current.anchor.name} comes back after this.\nNext: ` : 'Next: '));
+      const reply = prompt(next, open, unfinished ? `${current.anchor.name} comes back after this.\nNext: ` : 'Next: ');
+      if (unfinished) reply.actions = [...(reply.actions ?? []), { label: `Swap ${current.anchor.name}`, send: `swap ${current.anchor.name}` }];
+      return only(reply);
     }
 
     case 'why': {
@@ -205,7 +222,7 @@ export function respond(input: string, store: Store): Response {
       if (current.loadLb === null || current.loadLb === 0) {
         return only(arca(`${current.anchor.name}: start light and add weight each set of 5 until it feels like you have 2 reps left.`));
       }
-      const ramp = warmupRamp(current.loadLb, BARBELL.has(current.anchor.name));
+      const ramp = warmupRamp(current.loadLb, BARBELL.has(current.anchor.name) || findExercise(current.anchor.name)?.equipment === 'barbell');
       const lines = ramp.map((r) => `${shownLoad(r.weightLb)} x ${r.reps}`).join(', ');
       return only(arca(`${current.anchor.name} warm-up to ${weightText(current.loadLb, true)}: ${lines}. Log each with w first, like w ${shownLoad(ramp[0].weightLb)}x${ramp[0].reps}.`, {
         actions: ramp.map((r) => ({ label: `w ${shownLoad(r.weightLb)} x ${r.reps}`, send: `w ${shownLoad(r.weightLb)}x${r.reps}` })),
@@ -299,6 +316,33 @@ export function respond(input: string, store: Store): Response {
       }));
     }
 
+    case 'swap': {
+      if (!open) return only(noWorkout());
+      const prescriptions = plan(open);
+      const planned = prescriptions.map((x) => x.anchor.name);
+      const { from, to } = splitSwap(intent.rest, planned);
+      const fromEx = from ? exerciseInText(from, planned) : null;
+      const subject = (fromEx && prescriptions.find((x) => x.anchor.name === fromEx.name)) || currentPrescription(prescriptions, open);
+      if (!subject) return only(arca('No lift in progress to swap.'));
+      const name = subject.anchor.name;
+      if (!to) {
+        const options = alternatives(name);
+        if (options.length === 0) return only(arca(`Type what you want instead, like "swap ${name} for leg press".`));
+        return only(arca(`Swap ${name} for:`, { actions: options.map((o) => ({ label: o.name, send: `swap ${name} for ${o.name}` })) }));
+      }
+      const target = exerciseInText(to);
+      if (!target) return only(arca(`I don't have "${to}". Search the Exercises tab for the exact name.`));
+      if (target.name === name) return only(prompt(subject, open));
+      const original = Object.entries(open.swaps ?? {}).find(([, to]) => to === name)?.[0] ?? name;
+      if (TEMPLATES[open.dayType].some((a) => a.name === original)) store.swap(open.id, original, target.name);
+      else store.addExtra(open.id, target.name);
+      const refreshed = store.readSessions().find((x) => x.id === open.id) ?? open;
+      const next = plan(refreshed).find((x) => x.anchor.name === target.name);
+      if (!next) return only(arca('Could not swap that.'));
+      const fresh = next.basis === 'calibration' || next.basis === 'no_history' || next.basis === 'new_gym';
+      return only(prompt(next, refreshed, `Swapped ${name} for ${target.name}.${fresh ? ' No history on it yet, so start with a calibration set.' : ''}\n`));
+    }
+
     case 'reopen': {
       if (open) return only(arca(`You already have ${DAY_LABELS[open.dayType]} open.`));
       const last = store.readSessions().filter((x) => x.status === 'completed').sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -328,7 +372,7 @@ export function respond(input: string, store: Store): Response {
           'Switch lift: say its name, like lat pulldown',
           'Warm-up sets: w 135x5 · warmup',
           'why · plates 225 · plates 95 ez · gym Equinox · weigh 182 · my shoulder hurts · shoulder is better',
-          'machine taken · reopen',
+          'machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
           'next · undo · done · discard',
         ].join('\n'),
       ));
