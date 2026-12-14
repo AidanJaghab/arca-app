@@ -49,6 +49,7 @@ type Store = {
   setFocus: (sessionId: string, exercise: string | undefined) => void;
   undoLast: (sessionId: string) => { exercise: string; set: LoggedSet } | null;
   finish: (sessionId: string) => void;
+  reopen: (sessionId: string) => void;
   discard: (sessionId: string) => void;
   addMessages: (messages: Omit<ChatMessage, 'id'>[]) => void;
   pending: number;
@@ -173,6 +174,9 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       },
       finish: (sessionId) => {
         edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined, finishedAt: now() }));
+      },
+      reopen: (sessionId) => {
+        edit(sessionId, (s) => ({ ...s, status: 'in_progress', finishedAt: undefined }));
       },
       discard: (sessionId) => {
         updateSessions((prev) => prev.filter((s) => s.id !== sessionId));
