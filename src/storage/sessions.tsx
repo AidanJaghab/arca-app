@@ -1,7 +1,10 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
+import { useAuth } from '@/auth/auth';
 import type { Area, DayType, Emphasis, LoggedSet, Session } from '@/engine/types';
+import { supabase } from '@/lib/supabase';
 
+import { mergeSessions, stamp } from './merge';
 import { usePersisted } from './persisted';
 
 export type ChatAction = { label: string; send: string };
@@ -15,6 +18,8 @@ export type ChatMessage = {
 };
 
 export type Settings = { gym?: string; injuries: Area[] };
+
+type SyncState = { dirty: string[]; deleted: string[]; settings: boolean };
 
 type Store = {
   ready: boolean;
@@ -33,49 +38,78 @@ type Store = {
   finish: (sessionId: string) => void;
   discard: (sessionId: string) => void;
   addMessages: (messages: Omit<ChatMessage, 'id'>[]) => void;
+  pending: number;
 };
 
 const Context = createContext<Store | null>(null);
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const now = () => new Date().toISOString();
+const EMPTY_SYNC: SyncState = { dirty: [], deleted: [], settings: false };
 
 export function SessionsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const sessions = usePersisted<Session[]>('arca.sessions.v1', []);
   const chat = usePersisted<ChatMessage[]>('arca.chat.v1', []);
   const settings = usePersisted<Settings>('arca.settings.v1', { injuries: [] });
+  const sync = usePersisted<SyncState>('arca.sync.v1', EMPTY_SYNC);
+  const ready = sessions.ready && chat.ready && settings.ready && sync.ready;
+
+  const { update: updateSessions, read: readSessions } = sessions;
+  const { update: updateSettings, read: readSettings } = settings;
+  const { update: updateSync, read: readSync } = sync;
+  const { update: updateChat } = chat;
+
+  const flushing = useRef(false);
+  const lastUser = useRef<string | null>(null);
 
   const store = useMemo<Store>(() => {
-    const edit = (id: string, fn: (s: Session) => Session) =>
-      sessions.update((prev) => prev.map((s) => (s.id === id ? fn(s) : s))).find((s) => s.id === id) as Session;
+    const dirty = (id: string) =>
+      updateSync((p) => ({ ...p, dirty: p.dirty.includes(id) ? p.dirty : [...p.dirty, id] }));
+    const settingsDirty = () => updateSync((p) => ({ ...p, settings: true }));
+    const edit = (id: string, fn: (s: Session) => Session) => {
+      const next = updateSessions((prev) => prev.map((s) => (s.id === id ? { ...fn(s), updatedAt: now() } : s)));
+      dirty(id);
+      return next.find((s) => s.id === id) as Session;
+    };
 
     return {
-      ready: sessions.ready && chat.ready && settings.ready,
+      ready,
+      pending: sync.value.dirty.length + sync.value.deleted.length,
       settings: settings.value,
-      readSettings: settings.read,
+      readSettings,
       setGym: (gym) => {
-        settings.update((prev) => ({ ...prev, gym }));
-        sessions.update((prev) => prev.map((s) => (s.status === 'in_progress' ? { ...s, gym } : s)));
+        updateSettings((prev) => ({ ...prev, gym }));
+        settingsDirty();
+        const open = readSessions().find((s) => s.status === 'in_progress');
+        if (open) edit(open.id, (s) => ({ ...s, gym }));
       },
       addInjury: (area) => {
-        settings.update((prev) => ({ ...prev, injuries: [...new Set([...prev.injuries, area])] }));
+        updateSettings((prev) => ({ ...prev, injuries: [...new Set([...prev.injuries, area])] }));
+        settingsDirty();
       },
       clearInjury: (area) => {
-        settings.update((prev) => ({ ...prev, injuries: prev.injuries.filter((a) => a !== area) }));
+        updateSettings((prev) => ({ ...prev, injuries: prev.injuries.filter((a) => a !== area) }));
+        settingsDirty();
       },
       sessions: sessions.value,
       messages: chat.value,
-      readSessions: sessions.read,
+      readSessions,
       start: (dayType, emphasis) => {
+        const t = now();
         const session: Session = {
           id: newId(),
-          date: new Date().toISOString(),
+          date: t,
+          updatedAt: t,
           dayType,
           emphasis,
           status: 'in_progress',
           exercises: [],
-          gym: settings.read().gym,
+          gym: readSettings().gym,
         };
-        sessions.update((prev) => [session, ...prev]);
+        updateSessions((prev) => [session, ...prev]);
+        dirty(session.id);
         return session;
       },
       logSet: (sessionId, exercise, set) =>
@@ -90,7 +124,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         edit(sessionId, (s) => ({ ...s, focus: exercise }));
       },
       undoLast: (sessionId) => {
-        const session = sessions.read().find((s) => s.id === sessionId);
+        const session = readSessions().find((s) => s.id === sessionId);
         if (!session) return null;
         let latest: { exercise: string; set: LoggedSet } | null = null;
         for (const e of session.exercises) {
@@ -111,13 +145,88 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined }));
       },
       discard: (sessionId) => {
-        sessions.update((prev) => prev.filter((s) => s.id !== sessionId));
+        updateSessions((prev) => prev.filter((s) => s.id !== sessionId));
+        updateSync((p) => ({ ...p, dirty: p.dirty.filter((x) => x !== sessionId), deleted: [...p.deleted, sessionId] }));
       },
       addMessages: (messages) => {
-        chat.update((prev) => [...prev, ...messages.map((m) => ({ ...m, id: newId() }))].slice(-300));
+        updateChat((prev) => [...prev, ...messages.map((m) => ({ ...m, id: newId() }))].slice(-300));
       },
     };
-  }, [sessions, chat, settings]);
+  }, [ready, sessions.value, chat.value, settings.value, sync.value, updateSessions, readSessions, updateSettings, readSettings, updateSync, updateChat]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const previous = lastUser.current;
+    lastUser.current = userId;
+    if (previous && !userId) {
+      updateSessions(() => []);
+      updateChat(() => []);
+      updateSettings(() => ({ injuries: [] }));
+      updateSync(() => EMPTY_SYNC);
+    }
+  }, [ready, userId, updateSessions, updateChat, updateSettings, updateSync]);
+
+  useEffect(() => {
+    if (!supabase || !userId || !ready) return;
+    const client = supabase;
+    let cancelled = false;
+    (async () => {
+      const workouts = await client.from('workouts').select('data');
+      if (cancelled || workouts.error) return;
+      const remote = (workouts.data ?? []).map((r) => r.data as Session);
+      const { merged, toPush } = mergeSessions(readSessions(), remote);
+      updateSessions(() => merged);
+      updateSync((p) => ({ ...p, dirty: [...new Set([...p.dirty, ...toPush.map((s) => s.id)])] }));
+
+      const profile = await client.from('profiles').select('settings').maybeSingle();
+      if (cancelled) return;
+      const remoteSettings = profile.data?.settings as Settings | undefined;
+      if (remoteSettings && Array.isArray(remoteSettings.injuries)) updateSettings(() => remoteSettings);
+      else updateSync((p) => ({ ...p, settings: true }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, ready, readSessions, updateSessions, updateSync, updateSettings]);
+
+  useEffect(() => {
+    if (!supabase || !userId || !ready) return;
+    const client = supabase;
+    const timer = setTimeout(async () => {
+      if (flushing.current) return;
+      flushing.current = true;
+      try {
+        const { dirty, deleted, settings: settingsDirty } = readSync();
+        const rows = readSessions()
+          .filter((s) => dirty.includes(s.id))
+          .map((s) => ({ user_id: userId, id: s.id, data: s, updated_at: stamp(s) }));
+        if (rows.length > 0) {
+          const { error } = await client.from('workouts').upsert(rows);
+          if (error) return;
+        }
+        if (deleted.length > 0) {
+          const { error } = await client.from('workouts').delete().in('id', deleted);
+          if (error) return;
+        }
+        if (settingsDirty) {
+          const { error } = await client
+            .from('profiles')
+            .upsert({ user_id: userId, settings: readSettings(), updated_at: now() });
+          if (error) return;
+        }
+        const pushed = new Map(rows.map((r) => [r.id, r.updated_at]));
+        const latest = new Map(readSessions().map((x) => [x.id, stamp(x)]));
+        updateSync((p) => ({
+          dirty: p.dirty.filter((id) => !pushed.has(id) || pushed.get(id) !== latest.get(id)),
+          deleted: p.deleted.filter((id) => !deleted.includes(id)),
+          settings: settingsDirty ? false : p.settings,
+        }));
+      } finally {
+        flushing.current = false;
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [userId, ready, sync.value, readSync, readSessions, readSettings, updateSync]);
 
   return <Context.Provider value={store}>{children}</Context.Provider>;
 }
