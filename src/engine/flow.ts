@@ -47,3 +47,15 @@ export function suggestDay(sessions: Session[]): DayType {
   const lastDone = (d: DayType) => completedOfType(sessions, d)[0]?.date ?? '';
   return [...DAY_TYPES].sort((a, b) => lastDone(a).localeCompare(lastDone(b)))[0];
 }
+
+export function sessionProgress(plan: Prescription[], session: Session) {
+  let done = 0;
+  let total = 0;
+  for (const p of plan) {
+    if (p.skipped) continue;
+    const target = targetSets(p);
+    total += target;
+    done += Math.min(target, setsLogged(session, p.anchor.name));
+  }
+  return { done, total, fraction: total === 0 ? 0 : done / total };
+}

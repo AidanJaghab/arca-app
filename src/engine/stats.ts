@@ -1,4 +1,4 @@
-import { e1rm, working } from './coach';
+import { e1rm, isPR, working } from './coach';
 import { matches } from './matching';
 import { ALL_ANCHORS } from './program';
 import type { Anchor, LoggedSet, Muscle, Session } from './types';
@@ -118,4 +118,32 @@ export function toCSV(sessions: Session[]) {
     }
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+}
+
+export type Summary = { minutes: number | null; sets: number; volumeLb: number; exercises: number; prs: { name: string; set: LoggedSet }[] };
+
+export function sessionSummary(session: Session, sessions: Session[]): Summary {
+  let sets = 0;
+  let volumeLb = 0;
+  const prs: Summary['prs'] = [];
+  for (const ex of session.exercises) {
+    const work = working(ex.sets);
+    sets += work.length;
+    for (const s of work) volumeLb += Math.max(0, s.weightLb) * s.reps;
+    const best = work.filter((s) => isPR(sessions, ex.name, s)).sort((a, b) => e1rm(b) - e1rm(a))[0];
+    if (best) prs.push({ name: ex.name, set: best });
+  }
+  return { minutes: durationMinutes(session), sets, volumeLb: Math.round(volumeLb), exercises: session.exercises.filter((e) => working(e.sets).length > 0).length, prs };
+}
+
+export function weekDays(sessions: Session[], now = new Date()) {
+  const start = weekStart(now).getTime();
+  const days = Array<boolean>(7).fill(false);
+  for (const s of done(sessions)) {
+    const d = new Date(s.date);
+    d.setHours(0, 0, 0, 0);
+    const i = Math.round((d.getTime() - start) / 86400000);
+    if (i >= 0 && i < 7) days[i] = true;
+  }
+  return days;
 }
