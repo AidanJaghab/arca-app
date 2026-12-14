@@ -27,6 +27,8 @@ export type Settings = {
   restScale?: number;
   onboarded?: boolean;
   bodyweights?: { date: string; lb: number }[];
+  gymEquipment?: Record<string, string[]>;
+  pendingMinutes?: number;
 };
 
 type SyncState = { dirty: string[]; deleted: string[]; settings: boolean };
@@ -36,6 +38,8 @@ type Store = {
   settings: Settings;
   readSettings: () => Settings;
   setGym: (gym: string | undefined) => void;
+  setGymEquipment: (gym: string | undefined, equipment: string[] | undefined) => void;
+  setTimebox: (sessionId: string | null, minutes: number | undefined) => void;
   addInjury: (area: Area) => void;
   clearInjury: (area: Area) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -100,7 +104,26 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         updateSettings((prev) => ({ ...prev, gym }));
         settingsDirty();
         const open = readSessions().find((s) => s.status === 'in_progress');
-        if (open) edit(open.id, (s) => ({ ...s, gym }));
+        if (open) edit(open.id, (s) => ({ ...s, gym, equipment: readSettings().gymEquipment?.[gym ?? ''] }));
+      },
+      setGymEquipment: (gym, equipment) => {
+        const key = gym ?? '';
+        updateSettings((prev) => {
+          const all = { ...(prev.gymEquipment ?? {}) };
+          if (equipment) all[key] = equipment;
+          else delete all[key];
+          return { ...prev, gymEquipment: all };
+        });
+        settingsDirty();
+        const open = readSessions().find((s) => s.status === 'in_progress');
+        if (open && (open.gym ?? '') === key) edit(open.id, (s) => ({ ...s, equipment }));
+      },
+      setTimebox: (sessionId, minutes) => {
+        if (!sessionId) {
+          updateSettings((prev) => ({ ...prev, pendingMinutes: minutes }));
+          return;
+        }
+        edit(sessionId, (s) => ({ ...s, timebox: minutes ? { minutes, from: now() } : undefined }));
       },
       addInjury: (area) => {
         updateSettings((prev) => ({ ...prev, injuries: [...new Set([...prev.injuries, area])] }));
@@ -140,7 +163,10 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
           status: 'in_progress',
           exercises: [],
           gym: readSettings().gym,
+          equipment: readSettings().gymEquipment?.[readSettings().gym ?? ''],
+          timebox: readSettings().pendingMinutes ? { minutes: readSettings().pendingMinutes as number, from: t } : undefined,
         };
+        if (readSettings().pendingMinutes) updateSettings((prev) => ({ ...prev, pendingMinutes: undefined }));
         updateSessions((prev) => [session, ...prev]);
         dirty(session.id);
         return session;

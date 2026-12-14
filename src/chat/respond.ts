@@ -1,9 +1,9 @@
-import { BARS, isPR, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
+import { BARS, isPR, minutesLeft, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
 import { alternatives, exerciseInText, findExercise, splitSwap } from '@/engine/catalog';
 import { parseMessage } from '@/engine/parse';
-import { lastNote } from '@/engine/stats';
+import { lastNote, plateauFor } from '@/engine/stats';
 import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS, TEMPLATES } from '@/engine/program';
 import type { Area, DayType, Prescription, Session } from '@/engine/types';
 import { getUnit, shown, shownLoad, toLb, weightText } from '@/engine/units';
@@ -51,7 +51,9 @@ function exercisePrompt(p: Prescription, session: Session, lead = '', history: S
       ? [{ label: 'Warm-up', send: 'warmup' }]
       : [];
   const note = done === 0 ? lastNote(history, p.anchor.name) : null;
-  return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}${note ? `\nYour note: ${note}` : ''}`, {
+  const stall = done === 0 ? plateauFor(history, p.anchor.name) : null;
+  const stallLine = stall ? `\nNo new best in ${stall.sessionsSince} sessions (best ${setText(stall.best)}). Options are on its page in Exercises.` : '';
+  return arca(`${lead}${p.anchor.name}${progress}: ${targetLine(p)}${note ? `\nYour note: ${note}` : ''}${stallLine}`, {
     actions: [...repChoices(p, p.loadLb), ...warm, ...why, { label: 'Next exercise', send: 'next' }, { label: 'Swap', send: `swap ${p.anchor.name}` }],
   });
 }
@@ -160,13 +162,22 @@ export function respond(input: string, store: Store): Response {
           ],
         }));
       }
+      const inline = input.match(/(\d{1,3})\s*(?:min|mins|minutes)\b/i);
+      if (inline) store.setTimebox(null, Number(inline[1]));
       const { emphasis } = planDay(intent.dayType, store.readSessions(), store.readSettings().gym);
       const session = store.start(intent.dayType, emphasis);
       const prescriptions = plan(session);
       const first = currentPrescription(prescriptions, session);
       const skipped = skippedLine(prescriptions);
+      const swapped = prescriptions.filter((p) => p.autoSwap);
+      const cut = prescriptions.filter((p) => p.cut);
+      const notes = [
+        swapped.length ? `No ${swapped.map((p) => p.autoSwap?.missing.replace('_', ' ')).filter((v, i, a) => a.indexOf(v) === i).join(' or ')} here, so ${swapped.map((p) => `${p.anchor.name} replaces ${p.autoSwap?.from}`).join(', ')}.` : '',
+        session.timebox ? `Fit to ${session.timebox.minutes} minutes${cut.length ? `, cut ${cut.map((p) => p.anchor.name).join(', ')}` : ''}.` : '',
+      ].filter(Boolean);
       return only(
         arca('', { card: { sessionId: session.id } }),
+        ...(notes.length ? [arca(notes.join('\n'))] : []),
         ...(skipped ? [skipped] : []),
         first ? prompt(first, session) : arca('Every lift today is skipped. Try another day.'),
       );
@@ -287,10 +298,14 @@ export function respond(input: string, store: Store): Response {
         return only(arca(gym ? `Gym: ${gym}. Say "gym <name>" to switch.` : 'No gym set. Say "gym <name>", like gym Equinox.'));
       }
       store.setGym(intent.name);
-      const text = `Gym set to ${intent.name}. Machine weights are tracked separately here. Free weights carry over.`;
+      const known = store.readSettings().gymEquipment?.[intent.name];
       const refreshed = store.readSessions().find((s) => s.status === 'in_progress');
+      const swapped = refreshed ? plan(refreshed).filter((p) => p.autoSwap) : [];
+      const swapText = swapped.length ? ` Swapped for this gym: ${swapped.map((p) => `${p.autoSwap?.from} → ${p.anchor.name}`).join(', ')}.` : '';
+      const setup = known ? '' : ' Set its equipment in Profile so I only pick lifts it has.';
+      const text = `Gym set to ${intent.name}. Machine weights are tracked separately here.${swapText}${setup}`;
       const current = refreshed ? currentPrescription(plan(refreshed), refreshed) : null;
-      return only(arca(text), ...(current && refreshed ? [prompt(current, refreshed)] : []));
+      return only(arca(text, refreshed && swapped.length ? { card: { sessionId: refreshed.id } } : {}), ...(current && refreshed ? [prompt(current, refreshed)] : []));
     }
 
     case 'undo': {
@@ -343,6 +358,26 @@ export function respond(input: string, store: Store): Response {
       return only(prompt(next, refreshed, `Swapped ${name} for ${target.name}.${fresh ? ' No history on it yet, so start with a calibration set.' : ''}\n`));
     }
 
+    case 'timebox': {
+      if (!open) {
+        store.setTimebox(null, intent.minutes ?? undefined);
+        return only(arca(intent.minutes ? `Got it, ${intent.minutes} minutes. Pick a day and I'll fit it.` : 'No time limit.', { actions: DAY_ACTIONS }));
+      }
+      const before = plan(open);
+      store.setTimebox(open.id, intent.minutes ?? undefined);
+      const refreshed = store.readSessions().find((x) => x.id === open.id) ?? open;
+      const after = plan(refreshed);
+      const left = minutesLeft(after, refreshed);
+      if (!intent.minutes) return only(arca(`No time limit. Full workout is back, about ${minutesLeft(before.map((p) => ({ ...p, cut: false })), refreshed)} minutes left.`, { card: { sessionId: open.id } }));
+      const cut = after.filter((p) => p.cut).map((p) => p.anchor.name);
+      const trimmed = after.filter((p) => !p.cut && before.find((b) => b.anchor.name === p.anchor.name && b.sets > p.sets)).map((p) => `${p.anchor.name} to ${p.sets} sets`);
+      const changes = [cut.length ? `Cut ${cut.join(', ')}.` : '', trimmed.length ? `Trimmed ${trimmed.join(', ')}.` : ''].filter(Boolean).join(' ');
+      const over = left > intent.minutes ? ' Main lifts alone run a bit over, so keep rests tight.' : '';
+      return only(
+        arca(`${intent.minutes} minutes. ${changes || 'Everything fits.'} About ${left} minutes of work left, main lifts kept.${over}`, { card: { sessionId: open.id } }),
+      );
+    }
+
     case 'reopen': {
       if (open) return only(arca(`You already have ${DAY_LABELS[open.dayType]} open.`));
       const last = store.readSessions().filter((x) => x.status === 'completed').sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -372,7 +407,7 @@ export function respond(input: string, store: Store): Response {
           'Switch lift: say its name, like lat pulldown',
           'Warm-up sets: w 135x5 · warmup',
           'why · plates 225 · plates 95 ez · gym Equinox · weigh 182 · my shoulder hurts · shoulder is better',
-          'machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
+          'i have 40 min · no time limit · machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
           'next · undo · done · discard',
         ].join('\n'),
       ));
