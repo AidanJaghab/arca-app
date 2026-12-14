@@ -10,7 +10,7 @@ import { alternatives, EQUIPMENT_LABELS, findExercise } from '@/engine/catalog';
 import { planSession } from '@/engine/coach';
 import { DAY_LABELS } from '@/engine/program';
 import { LIBRARY } from '@/engine/library';
-import { liftHistory } from '@/engine/stats';
+import { liftHistory, plateauFor } from '@/engine/stats';
 import { getUnit, shown } from '@/engine/units';
 import { useStore } from '@/storage/sessions';
 
@@ -23,6 +23,7 @@ export default function Lift() {
   const { sessions } = store;
   const exercise = findExercise(name);
   const swaps = alternatives(name);
+  const stall = plateauFor(sessions, name);
   const open = sessions.find((s) => s.status === 'in_progress');
   const inPlan = open ? planSession(open, sessions, store.settings.injuries).some((p) => p.anchor.name === name) : false;
   const add = () => {
@@ -50,6 +51,17 @@ export default function Lift() {
             </Text>
           ))}
         </View>
+      )}
+
+      {stall && (
+        <Card title="Stalled">
+          <Text style={{ color: c.text }}>
+            No new best in {stall.sessionsSince} sessions over {stall.days} days. Your best is still {setText(stall.best)}.
+          </Text>
+          <Text style={{ color: c.muted }}>
+            Common fixes: one lighter week to shed fatigue, a few weeks on a variation from the swap list below, or checking sleep and protein. Arca keeps prescribing from your logged sets either way.
+          </Text>
+        </Card>
       )}
 
       {open && !inPlan && <Button label={`Add to ${DAY_LABELS[open.dayType]}`} onPress={add} />}

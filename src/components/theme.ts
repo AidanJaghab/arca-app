@@ -2,15 +2,16 @@ import { useColorScheme } from 'react-native';
 
 const palettes = {
   light: {
-    bg: '#FFFFFF',
-    card: '#F2F4F7',
-    text: '#0F172A',
+    bg: '#F5F7FA',
+    card: '#FFFFFF',
+    text: '#0B1324',
     muted: '#64748B',
-    border: '#E2E8F0',
+    border: '#E4E8EF',
     accent: '#2563EB',
     accentText: '#FFFFFF',
     danger: '#DC2626',
-    chip: '#E8F0FE',
+    chip: '#EAF1FE',
+    shadow: 'rgba(15, 23, 42, 0.06)',
   },
   dark: {
     bg: '#0B0F14',
@@ -22,6 +23,7 @@ const palettes = {
     accentText: '#FFFFFF',
     danger: '#F87171',
     chip: '#16243A',
+    shadow: 'rgba(0, 0, 0, 0)',
   },
 };
 
@@ -29,4 +31,14 @@ export type Palette = typeof palettes.light;
 
 export function usePalette(): Palette {
   return useColorScheme() === 'dark' ? palettes.dark : palettes.light;
+}
+
+export function lift(c: Palette) {
+  return {
+    shadowColor: '#0F172A',
+    shadowOpacity: c.shadow === 'rgba(0, 0, 0, 0)' ? 0 : 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: c.shadow === 'rgba(0, 0, 0, 0)' ? 0 : 2,
+  };
 }

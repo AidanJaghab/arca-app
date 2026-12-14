@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, ZoomIn } from 'react-native-reanimated';
 
-import { planSession } from '@/engine/coach';
+import { minutesLeft, planSession } from '@/engine/coach';
 import { currentPrescription, sessionProgress, setsLogged, targetSets } from '@/engine/flow';
 import { setText, targetLine } from '@/engine/format';
 import { DAY_LABELS, EMPHASIS_LABELS } from '@/engine/program';
@@ -10,7 +10,22 @@ import type { Area, Session } from '@/engine/types';
 
 import { clock } from './rest-timer';
 import { GrowBar } from './motion';
-import { usePalette } from './theme';
+import { lift, usePalette } from './theme';
+
+function Finish({ minutes, color }: { minutes: number; color: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  if (minutes <= 0) return null;
+  const at = new Date(now + minutes * 60000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return (
+    <Text style={{ color, fontSize: 13 }}>
+      ~{minutes} min left · done by {at}
+    </Text>
+  );
+}
 
 function Elapsed({ since, color }: { since: string; color: string }) {
   const [now, setNow] = useState(() => Date.now());
@@ -32,7 +47,7 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
   const progress = sessionProgress(plan, session);
 
   return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, lift(c)]}>
       <View style={styles.header}>
         <View style={{ flexShrink: 1 }}>
           <Text style={[styles.title, { color: c.text }]}>{DAY_LABELS[session.dayType]}</Text>
@@ -51,6 +66,14 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
           <Elapsed since={session.date} color={c.muted} />
         </View>
       )}
+      {live && (
+        <View style={styles.meta}>
+          <Finish minutes={minutesLeft(plan, session)} color={c.muted} />
+          {session.timebox && (
+            <Text style={[styles.box, { backgroundColor: c.chip, color: c.accent }]}>{session.timebox.minutes} min plan</Text>
+          )}
+        </View>
+      )}
       {plan.map((p) => {
         const sets = session.exercises.find((e) => e.name === p.anchor.name)?.sets ?? [];
         const done = setsLogged(session, p.anchor.name) >= targetSets(p);
@@ -67,10 +90,14 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
                   <Text style={{ color: c.accentText, fontSize: 11, fontWeight: '900' }}>✓</Text>
                 </Animated.View>
               )}
-              <Text style={[styles.name, { color: p.skipped && live ? c.muted : c.text }]}>{p.anchor.name}</Text>
+              <Text style={[styles.name, { color: (p.skipped || p.cut) && live ? c.muted : c.text, textDecorationLine: p.cut && live ? 'line-through' : 'none' }]}>
+                {p.anchor.name}
+              </Text>
             </View>
+            {live && p.autoSwap && <Text style={{ color: c.muted, fontSize: 13 }}>Replaces {p.autoSwap.from} at this gym</Text>}
+            {live && p.cut && <Text style={{ color: c.muted, fontSize: 13 }}>Cut for time</Text>}
             {live && p.skipped && <Text style={{ color: c.muted }}>Skipped for your {p.skipped}</Text>}
-            {live && !p.skipped && <Text style={{ color: c.accent, fontWeight: '600' }}>{targetLine(p)}</Text>}
+            {live && !p.skipped && !p.cut && <Text style={{ color: c.accent, fontWeight: '600' }}>{targetLine(p)}</Text>}
             {sets.map((s, i) => (
               <Animated.Text key={s.loggedAt} entering={FadeIn.duration(300)} style={{ color: c.muted }}>
                 {i + 1}. {setText(s)}
@@ -84,13 +111,15 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 6, alignSelf: 'stretch' },
+  card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 6, alignSelf: 'stretch' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
   chip: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   row: { paddingVertical: 6, paddingHorizontal: 10, borderLeftWidth: 3, borderLeftColor: 'transparent', borderRadius: 6, gap: 2 },
   name: { fontSize: 15, fontWeight: '600' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   check: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  box: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
 });

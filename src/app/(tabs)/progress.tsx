@@ -14,6 +14,7 @@ import {
   MUSCLES,
   personalRecords,
   WEEKLY_SET_TARGET,
+  insights,
   strengthScore,
   weekDays,
   weekStreak,
@@ -38,6 +39,7 @@ export default function Progress() {
   const first = weights[0];
   const days = weekDays(sessions);
   const strength = strengthScore(sessions);
+  const notes = insights(sessions);
   const today = (new Date().getDay() + 6) % 7;
 
   if (finished.length === 0) {
@@ -72,6 +74,35 @@ export default function Progress() {
             Your best estimated maxes added up across {strength.lifts.join(', ')}, in {getUnit()}.
           </Text>
         </Animated.View>
+      )}
+
+      {(notes.plateaus.length > 0 || notes.gains.length > 0 || notes.under.length > 0) && (
+        <Card title="Insights">
+          {notes.gains.map((g) => (
+            <Pressable key={g.name} onPress={() => router.push({ pathname: '/lift/[name]', params: { name: g.name } })} style={styles.insight}>
+              <Text style={[styles.badge, { backgroundColor: c.chip, color: c.accent }]}>▲</Text>
+              <Text style={{ color: c.text, flexShrink: 1 }}>
+                <Text style={{ fontWeight: '700' }}>{g.name}</Text> est. max up {shown(g.change)} {getUnit()} in 4 weeks
+              </Text>
+            </Pressable>
+          ))}
+          {notes.plateaus.map((p) => (
+            <Pressable key={p.name} onPress={() => router.push({ pathname: '/lift/[name]', params: { name: p.name } })} style={styles.insight}>
+              <Text style={[styles.badge, { backgroundColor: c.card, color: c.muted, borderColor: c.border, borderWidth: 1 }]}>=</Text>
+              <Text style={{ color: c.text, flexShrink: 1 }}>
+                <Text style={{ fontWeight: '700' }}>{p.name}</Text> has no new best in {p.sessionsSince} sessions ({p.days} days). Best is still {setText(p.best)}.
+              </Text>
+            </Pressable>
+          ))}
+          {notes.under.length > 0 && (
+            <View style={styles.insight}>
+              <Text style={[styles.badge, { backgroundColor: c.card, color: c.muted, borderColor: c.border, borderWidth: 1 }]}>!</Text>
+              <Text style={{ color: c.text, flexShrink: 1 }}>
+                Under {WEEKLY_SET_TARGET[0]} sets this week: {notes.under.map((u) => `${u.muscle} ${u.sets}`).join(', ')}
+              </Text>
+            </View>
+          )}
+        </Card>
       )}
 
       <Card title="This week">
@@ -176,6 +207,8 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
   emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center' },
   stats: { flexDirection: 'row', gap: 12 },
+  insight: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 4 },
+  badge: { width: 24, height: 24, borderRadius: 12, textAlign: 'center', lineHeight: 24, fontWeight: '900', overflow: 'hidden' },
   score: { borderRadius: 16, padding: 18, gap: 6 },
   scoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' },
   scoreValue: { fontSize: 42, fontWeight: '900', fontVariant: ['tabular-nums'] },

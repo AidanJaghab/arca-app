@@ -16,6 +16,7 @@ import { GREETING, respond } from '@/chat/respond';
 import { Celebration, GrowBar, PressableScale, Pulse, TypingDots } from '@/components/motion';
 import { clock, useRestTimer } from '@/components/rest-timer';
 import { SummaryCard } from '@/components/summary-card';
+import { TodayCard } from '@/components/today-card';
 import { usePalette } from '@/components/theme';
 import { WorkoutCard } from '@/components/workout-card';
 import { lbText, planSession } from '@/engine/coach';
@@ -173,6 +174,8 @@ export default function Chat() {
           )}
         </View>
       )}
+
+      {!open && !typing && !timer.active && <TodayCard onStart={send} />}
 
       <View style={[styles.inputBar, { borderColor: c.border, backgroundColor: c.bg }]}>
         <TextInput

@@ -12,6 +12,16 @@ const icon = (name: SymbolViewProps['name']) =>
     return <SymbolView name={name} tintColor={color} size={24} />;
   };
 
+function Wordmark() {
+  const c = usePalette();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: c.accent, transform: [{ rotate: '45deg' }] }} />
+      <Text style={{ color: c.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.6 }}>arca</Text>
+    </View>
+  );
+}
+
 function Streak() {
   const c = usePalette();
   const { sessions } = useStore();
@@ -36,17 +46,20 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.text,
+        headerTitleStyle: { fontWeight: '800' },
         headerShadowVisible: false,
         tabBarActiveTintColor: c.accent,
         tabBarInactiveTintColor: c.muted,
-        tabBarStyle: { backgroundColor: c.bg, borderTopColor: c.border },
+        tabBarStyle: { backgroundColor: c.card, borderTopColor: c.border },
+        tabBarLabelStyle: { fontWeight: '600' },
         sceneStyle: { backgroundColor: c.bg },
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Coach',
-          headerTitle: 'Arca',
+          headerTitle: () => <Wordmark />,
+          headerTitleAlign: 'left',
           headerRight: () => <Streak />,
           tabBarIcon: icon({ ios: 'bubble.left.and.bubble.right.fill', android: 'chat', web: 'chat' }),
         }}

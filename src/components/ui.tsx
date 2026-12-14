@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GrowBar, PressableScale } from './motion';
-import { usePalette } from './theme';
+import { lift, usePalette } from './theme';
 
 export function Card({ children, title, action }: { children: ReactNode; title?: string; action?: ReactNode }) {
   const c = usePalette();
   return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, lift(c)]}>
       {(title || action) && (
         <View style={styles.cardHeader}>
           {title && <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>}
@@ -86,9 +86,9 @@ export function Button({ label, onPress, kind = 'primary', disabled }: { label: 
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
+  card: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   stat: { flex: 1, gap: 2 },
   statValue: { fontSize: 26, fontWeight: '800' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },

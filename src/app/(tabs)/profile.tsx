@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth';
+import { EquipmentPicker } from '@/components/equipment-picker';
 import { Button, Card, Row, Segmented } from '@/components/ui';
 import { usePalette } from '@/components/theme';
 import { done, toCSV } from '@/engine/stats';
@@ -83,6 +84,10 @@ export default function Profile() {
           style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.bg }]}
         />
         <Text style={{ color: c.muted, fontSize: 13 }}>Machine weights are tracked separately for each gym.</Text>
+      </Card>
+
+      <Card title={`Equipment${settings.gym ? ` at ${settings.gym}` : ''}`}>
+        <EquipmentPicker />
       </Card>
 
       <Card title="Injuries">
