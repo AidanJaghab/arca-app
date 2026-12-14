@@ -1,4 +1,3 @@
-import { Link, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -51,21 +50,6 @@ export default function Chat() {
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
-      <Stack.Screen
-        options={{
-          title: 'Arca',
-          headerLeft: () => (
-            <Link href="/profile" style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>
-              Profile
-            </Link>
-          ),
-          headerRight: () => (
-            <Link href="/history" style={{ color: c.accent, fontSize: 16, fontWeight: '600' }}>
-              History
-            </Link>
-          ),
-        }}
-      />
       <FlatList
         ref={list}
         data={messages}

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useAuth } from '@/auth/auth';
 import type { Area, DayType, Emphasis, LoggedSet, Session } from '@/engine/types';
+import { setUnit, type Unit } from '@/engine/units';
 import { supabase } from '@/lib/supabase';
 
 import { mergeSessions, stamp } from './merge';
@@ -17,7 +18,15 @@ export type ChatMessage = {
   actions?: ChatAction[];
 };
 
-export type Settings = { gym?: string; injuries: Area[] };
+export type Settings = {
+  gym?: string;
+  injuries: Area[];
+  units?: Unit;
+  daysPerWeek?: number;
+  restScale?: number;
+  onboarded?: boolean;
+  bodyweights?: { date: string; lb: number }[];
+};
 
 type SyncState = { dirty: string[]; deleted: string[]; settings: boolean };
 
@@ -28,6 +37,9 @@ type Store = {
   setGym: (gym: string | undefined) => void;
   addInjury: (area: Area) => void;
   clearInjury: (area: Area) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  logBodyweight: (lb: number) => void;
+  deleteSet: (sessionId: string, exercise: string, index: number) => void;
   sessions: Session[];
   messages: ChatMessage[];
   readSessions: () => Session[];
@@ -55,6 +67,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const settings = usePersisted<Settings>('arca.settings.v1', { injuries: [] });
   const sync = usePersisted<SyncState>('arca.sync.v1', EMPTY_SYNC);
   const ready = sessions.ready && chat.ready && settings.ready && sync.ready;
+  setUnit(settings.value.units ?? 'lb');
 
   const { update: updateSessions, read: readSessions } = sessions;
   const { update: updateSettings, read: readSettings } = settings;
@@ -92,6 +105,22 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       clearInjury: (area) => {
         updateSettings((prev) => ({ ...prev, injuries: prev.injuries.filter((a) => a !== area) }));
         settingsDirty();
+      },
+      updateSettings: (patch) => {
+        updateSettings((prev) => ({ ...prev, ...patch }));
+        settingsDirty();
+      },
+      logBodyweight: (lb) => {
+        updateSettings((prev) => ({ ...prev, bodyweights: [...(prev.bodyweights ?? []), { date: now(), lb }].slice(-365) }));
+        settingsDirty();
+      },
+      deleteSet: (sessionId, exercise, index) => {
+        edit(sessionId, (s) => ({
+          ...s,
+          exercises: s.exercises
+            .map((e) => (e.name === exercise ? { ...e, sets: e.sets.filter((_, i) => i !== index) } : e))
+            .filter((e) => e.sets.length > 0),
+        }));
       },
       sessions: sessions.value,
       messages: chat.value,
@@ -142,7 +171,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         return target;
       },
       finish: (sessionId) => {
-        edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined }));
+        edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined, finishedAt: now() }));
       },
       discard: (sessionId) => {
         updateSessions((prev) => prev.filter((s) => s.id !== sessionId));

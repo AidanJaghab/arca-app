@@ -4,13 +4,14 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/auth';
 import { usePalette } from '@/components/theme';
-import { SessionsProvider } from '@/storage/sessions';
+import { SessionsProvider, useStore } from '@/storage/sessions';
 
 function Navigator() {
   const c = usePalette();
   const { configured, ready, user } = useAuth();
+  const store = useStore();
 
-  if (!ready) {
+  if (!ready || !store.ready) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}>
         <ActivityIndicator />
@@ -19,6 +20,7 @@ function Navigator() {
   }
 
   const signedIn = !configured || user !== null;
+  const onboarded = store.settings.onboarded === true;
 
   return (
     <Stack
@@ -28,10 +30,13 @@ function Navigator() {
         headerShadowVisible: false,
         contentStyle: { backgroundColor: c.bg },
       }}>
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" options={{ title: 'Arca' }} />
-        <Stack.Screen name="history" options={{ title: 'History' }} />
-        <Stack.Screen name="profile" options={{ title: 'Profile' }} />
+      <Stack.Protected guard={signedIn && onboarded}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Arca' }} />
+        <Stack.Screen name="workout/[id]" options={{ title: 'Workout' }} />
+        <Stack.Screen name="lift/[name]" options={{ title: 'Lift' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !onboarded}>
+        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />

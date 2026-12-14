@@ -33,6 +33,18 @@ See `docs/competitors.md`.
 - PR callouts using estimated 1RM
 - "plates 225" and "plates 135 bar 25"
 
+## 2c. Competitor feature pass (done)
+
+- Tabs: Coach, Progress, Exercises, Profile
+- Onboarding: pitch, units, workouts per week, gym
+- Progress: weekly workouts vs target, week streak, sets per muscle vs 10-20, bodyweight trend, best lifts, workout list
+- Lift pages: estimated max chart, history, form cues, swap options
+- Workout pages: delete sets or the whole workout, share summary
+- Warm-up sets (w 135x5) and a warm-up ramp, never counted toward progress or PRs
+- lb or kg, rest timer length, CSV export, bodyweight logging (weigh 182)
+
+Needs a real app build (not Expo Go): Apple Watch, Apple Health and Health Connect, Lock Screen live countdown, widgets. Not planned for v1: social feed, exercise videos, form-check camera.
+
 ## 3. In-workout tools
 
 - Warmup ramp for barbell lifts
@@ -40,7 +52,7 @@ See `docs/competitors.md`.
 - Exercise notes that reappear next time (seat height, grip)
 - Edit or delete a logged set
 
-## 4. Accounts and sync (code done, needs Supabase project: see docs/accounts-setup.md)
+## 4. Accounts and sync (done: Supabase project arca, Apple and email on, Google pending)
 
 - Supabase project, email and Apple sign-in
 - Sessions stored in Supabase, logged offline first and synced later
