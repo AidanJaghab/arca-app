@@ -1,0 +1,121 @@
+import { e1rm, working } from './coach';
+import { matches } from './matching';
+import { ALL_ANCHORS } from './program';
+import type { Anchor, LoggedSet, Muscle, Session } from './types';
+
+export const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves'];
+
+export const WEEKLY_SET_TARGET: [number, number] = [10, 20];
+
+export function anchorFor(exercise: string): Anchor | null {
+  return ALL_ANCHORS.find((a) => matches(exercise, a.name)) ?? null;
+}
+
+export const done = (sessions: Session[]) =>
+  sessions.filter((s) => s.status === 'completed').sort((a, b) => b.date.localeCompare(a.date));
+
+export function weekStart(d: Date) {
+  const start = new Date(d);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+export function weeklyMuscleSets(sessions: Session[], now = new Date()) {
+  const from = weekStart(now).getTime();
+  const counts = Object.fromEntries(MUSCLES.map((m) => [m, 0])) as Record<Muscle, number>;
+  for (const s of done(sessions)) {
+    if (new Date(s.date).getTime() < from) continue;
+    for (const ex of s.exercises) {
+      const anchor = anchorFor(ex.name);
+      if (!anchor) continue;
+      for (const m of anchor.muscles) counts[m] += working(ex.sets).length;
+    }
+  }
+  return counts;
+}
+
+export function workoutsThisWeek(sessions: Session[], now = new Date()) {
+  const from = weekStart(now).getTime();
+  return done(sessions).filter((s) => new Date(s.date).getTime() >= from).length;
+}
+
+export function weekStreak(sessions: Session[], now = new Date()) {
+  const weeks = new Set(done(sessions).map((s) => weekStart(new Date(s.date)).getTime()));
+  const cursor = weekStart(now);
+  if (!weeks.has(cursor.getTime())) cursor.setDate(cursor.getDate() - 7);
+  let streak = 0;
+  while (weeks.has(cursor.getTime())) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  return streak;
+}
+
+export type LiftPoint = { date: string; best: LoggedSet; e1rm: number };
+
+export function liftHistory(sessions: Session[], anchorName: string): LiftPoint[] {
+  const points: LiftPoint[] = [];
+  for (const s of [...done(sessions)].reverse()) {
+    const sets = s.exercises.filter((e) => matches(e.name, anchorName)).flatMap((e) => working(e.sets));
+    const loaded = sets.filter((x) => x.weightLb > 0);
+    if (loaded.length === 0) continue;
+    const best = loaded.reduce((a, b) => (e1rm(b) > e1rm(a) ? b : a));
+    points.push({ date: s.date, best, e1rm: Math.round(e1rm(best)) });
+  }
+  return points;
+}
+
+export type LiftRecord = { anchor: Anchor; best: LoggedSet; e1rm: number; heaviest: number; date: string; sessions: number };
+
+export function personalRecords(sessions: Session[]): LiftRecord[] {
+  const out: LiftRecord[] = [];
+  for (const anchor of ALL_ANCHORS) {
+    const history = liftHistory(sessions, anchor.name);
+    if (history.length === 0) continue;
+    const top = history.reduce((a, b) => (b.e1rm > a.e1rm ? b : a));
+    out.push({
+      anchor,
+      best: top.best,
+      e1rm: top.e1rm,
+      heaviest: Math.max(...history.map((h) => h.best.weightLb)),
+      date: top.date,
+      sessions: history.length,
+    });
+  }
+  return out;
+}
+
+export function durationMinutes(s: Session) {
+  if (!s.finishedAt) return null;
+  return Math.max(1, Math.round((new Date(s.finishedAt).getTime() - new Date(s.date).getTime()) / 60000));
+}
+
+const csvCell = (v: string | number | undefined) => {
+  const text = v === undefined ? '' : String(v);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+export function toCSV(sessions: Session[]) {
+  const rows = [['Date', 'Day', 'Emphasis', 'Gym', 'Exercise', 'Set', 'Weight (lb)', 'Reps', 'Reps left', 'Type', 'Note']];
+  for (const s of [...done(sessions)].reverse()) {
+    for (const ex of s.exercises) {
+      ex.sets.forEach((set, i) => {
+        rows.push([
+          s.date.slice(0, 10),
+          s.dayType,
+          s.emphasis,
+          s.gym ?? '',
+          ex.name,
+          String(i + 1),
+          String(set.weightLb),
+          String(set.reps),
+          set.rir === undefined ? '' : String(set.rir),
+          set.type ?? 'working',
+          set.note ?? '',
+        ]);
+      });
+    }
+  }
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+}

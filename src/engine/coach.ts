@@ -9,10 +9,13 @@ import {
   TEMPLATES,
 } from './program';
 import type { Anchor, Area, DayType, Emphasis, LoggedSet, Prescription, Session } from './types';
+import { getUnit, stepText, weightText } from './units';
 
 type Actual = { date: string; emphasis: Emphasis; sets: LoggedSet[] };
 
-export const lbText = (lb: number) => (lb === 0 ? 'bodyweight' : `${lb} lb`);
+export const lbText = (lb: number) => weightText(lb, true);
+
+export const working = (sets: LoggedSet[]) => sets.filter((s) => s.type !== 'warmup');
 
 export const roundLoad = (lb: number) => Math.round(lb / 5) * 5;
 
@@ -38,8 +41,9 @@ export function lastActual(
   for (const s of completed) {
     if (emphasis && s.emphasis !== emphasis) continue;
     for (const ex of s.exercises) {
-      if (matches(ex.name, anchorName) && ex.sets.length > 0) {
-        return { date: s.date, emphasis: s.emphasis, sets: ex.sets };
+      const sets = working(ex.sets);
+      if (matches(ex.name, anchorName) && sets.length > 0) {
+        return { date: s.date, emphasis: s.emphasis, sets };
       }
     }
   }
@@ -99,8 +103,8 @@ export function prescribeAnchor(
       loadLb: hitTop ? work.weight + anchor.loadStepLb : work.weight,
       basis: 'progression',
       reason: hitTop
-        ? `Last ${label} day you hit ${repRange[1]}+ reps on every set at ${lbText(work.weight)}. Add ${anchor.loadStepLb} lb and build back up from ${repRange[0]} reps.`
-        : `Last ${label} day: ${reps} reps at ${lbText(work.weight)}. Same weight, beat those reps. Add ${anchor.loadStepLb} lb once every set hits ${repRange[1]}.`,
+        ? `Last ${label} day you hit ${repRange[1]}+ reps on every set at ${lbText(work.weight)}. Add ${stepText(anchor.loadStepLb)} and build back up from ${repRange[0]} reps.`
+        : `Last ${label} day: ${reps} reps at ${lbText(work.weight)}. Same weight, beat those reps. Add ${stepText(anchor.loadStepLb)} once every set hits ${repRange[1]}.`,
       source: { date: same.date, sets: same.sets },
     };
   }
@@ -178,7 +182,7 @@ export function priorBest(sessions: Session[], anchorName: string, before: strin
     for (const ex of s.exercises) {
       if (!matches(ex.name, anchorName)) continue;
       for (const set of ex.sets) {
-        if (set.loggedAt >= before || set.weightLb <= 0) continue;
+        if (set.loggedAt >= before || set.weightLb <= 0 || set.type === 'warmup') continue;
         if (!best || e1rm(set) > e1rm(best)) best = set;
       }
     }
@@ -187,22 +191,31 @@ export function priorBest(sessions: Session[], anchorName: string, before: strin
 }
 
 export function isPR(sessions: Session[], anchorName: string, set: LoggedSet) {
-  if (set.weightLb <= 0) return false;
+  if (set.weightLb <= 0 || set.type === 'warmup') return false;
   const best = priorBest(sessions, anchorName, set.loggedAt);
   return best !== null && e1rm(set) > e1rm(best);
 }
 
-const PLATES = [45, 35, 25, 10, 5, 2.5];
+const PLATES = { lb: [45, 35, 25, 10, 5, 2.5], kg: [25, 20, 15, 10, 5, 2.5, 1.25] };
 
-export function platesPerSide(total: number, bar = 45) {
+export function platesPerSide(total: number, bar = getUnit() === 'kg' ? 20 : 45) {
   let left = (total - bar) / 2;
   if (left < 0) return null;
   const plates: number[] = [];
-  for (const p of PLATES) {
+  for (const p of PLATES[getUnit()]) {
     while (left >= p - 1e-9) {
       plates.push(p);
       left -= p;
     }
   }
   return { plates, leftover: Math.round(left * 2 * 100) / 100 };
+}
+
+export function warmupRamp(loadLb: number, barbell: boolean) {
+  const round = (x: number) => Math.max(barbell ? 45 : 5, roundLoad(x));
+  const steps: [number, number][] = barbell
+    ? [[0, 10], [0.4, 5], [0.6, 3], [0.75, 2], [0.85, 1]]
+    : [[0.5, 8], [0.75, 3]];
+  const ramp = steps.map(([pct, reps]) => ({ weightLb: pct === 0 ? 45 : round(loadLb * pct), reps }));
+  return ramp.filter((r, i) => r.weightLb < loadLb && (i === 0 || r.weightLb > ramp[i - 1].weightLb));
 }

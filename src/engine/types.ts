@@ -6,6 +6,17 @@ export type Role = 'primary' | 'secondary' | 'isolation';
 
 export type Area = 'shoulder' | 'elbow' | 'wrist' | 'back' | 'hip' | 'knee' | 'ankle';
 
+export type Muscle =
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'biceps'
+  | 'triceps'
+  | 'quads'
+  | 'hamstrings'
+  | 'glutes'
+  | 'calves';
+
 export type Anchor = {
   name: string;
   role: Role;
@@ -13,6 +24,7 @@ export type Anchor = {
   lowRepHinge?: boolean;
   machine?: boolean;
   areas: Area[];
+  muscles: Muscle[];
 };
 
 export type LoggedSet = {
@@ -21,6 +33,7 @@ export type LoggedSet = {
   rir?: number;
   note?: string;
   loggedAt: string;
+  type?: 'warmup';
 };
 
 export type LoggedExercise = {
@@ -38,6 +51,7 @@ export type Session = {
   focus?: string;
   gym?: string;
   updatedAt?: string;
+  finishedAt?: string;
 };
 
 export type RepRange = [number, number];

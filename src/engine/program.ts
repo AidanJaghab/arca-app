@@ -1,4 +1,4 @@
-import type { Anchor, Area, DayType, Emphasis, RepRange, Role } from './types';
+import type { Anchor, Area, DayType, Emphasis, Muscle, RepRange, Role } from './types';
 
 export const DAY_TYPES: DayType[] = ['push', 'pull_1', 'pull_2', 'shoulders', 'legs'];
 
@@ -21,9 +21,10 @@ export const ROTATION: Emphasis[] = ['heavy', 'moderate_hypertrophy', 'high_volu
 
 type Extra = { step?: number; hinge?: boolean; machine?: boolean };
 
-const a = (name: string, role: Role, areas: Area[], extra: Extra = {}): Anchor => ({
+const a = (name: string, role: Role, muscles: Muscle[], areas: Area[], extra: Extra = {}): Anchor => ({
   name,
   role,
+  muscles,
   areas,
   loadStepLb: extra.step ?? 5,
   lowRepHinge: extra.hinge ?? false,
@@ -34,35 +35,35 @@ const M = { machine: true };
 
 export const TEMPLATES: Record<DayType, Anchor[]> = {
   push: [
-    a('Incline Dumbbell Press', 'primary', ['shoulder']),
-    a('Chest Press', 'secondary', ['shoulder'], M),
-    a('Chest Fly', 'isolation', ['shoulder'], M),
-    a('Dip', 'secondary', ['shoulder', 'elbow']),
-    a('Overhead Tricep', 'isolation', ['elbow', 'shoulder'], M),
-    a('Rope Pushdown', 'isolation', ['elbow'], M),
+    a('Incline Dumbbell Press', 'primary', ['chest', 'shoulders'], ['shoulder']),
+    a('Chest Press', 'secondary', ['chest'], ['shoulder'], M),
+    a('Chest Fly', 'isolation', ['chest'], ['shoulder'], M),
+    a('Dip', 'secondary', ['chest', 'triceps'], ['shoulder', 'elbow']),
+    a('Overhead Tricep', 'isolation', ['triceps'], ['elbow', 'shoulder'], M),
+    a('Rope Pushdown', 'isolation', ['triceps'], ['elbow'], M),
   ],
   pull_1: [
-    a('Deadlift', 'primary', ['back', 'hip'], { step: 10, hinge: true }),
-    a('Hip Extension', 'secondary', ['back', 'hip']),
-    a('Pull-Up', 'secondary', ['shoulder', 'elbow']),
+    a('Deadlift', 'primary', ['hamstrings', 'glutes', 'back'], ['back', 'hip'], { step: 10, hinge: true }),
+    a('Hip Extension', 'secondary', ['glutes', 'hamstrings'], ['back', 'hip']),
+    a('Pull-Up', 'secondary', ['back', 'biceps'], ['shoulder', 'elbow']),
   ],
   pull_2: [
-    a('Barbell Row', 'primary', ['back']),
-    a('Lat Pulldown', 'secondary', ['shoulder', 'elbow'], M),
-    a('Chest Supported Row', 'secondary', ['elbow'], M),
-    a('Curl', 'isolation', ['elbow', 'wrist']),
+    a('Barbell Row', 'primary', ['back'], ['back']),
+    a('Lat Pulldown', 'secondary', ['back'], ['shoulder', 'elbow'], M),
+    a('Chest Supported Row', 'secondary', ['back'], ['elbow'], M),
+    a('Curl', 'isolation', ['biceps'], ['elbow', 'wrist']),
   ],
   shoulders: [
-    a('Barbell Shoulder Press', 'primary', ['shoulder', 'back']),
-    a('Dumbbell Shoulder Press', 'secondary', ['shoulder']),
-    a('Rear Delt', 'isolation', ['shoulder'], M),
-    a('Lateral Raise', 'isolation', ['shoulder'], M),
+    a('Barbell Shoulder Press', 'primary', ['shoulders', 'triceps'], ['shoulder', 'back']),
+    a('Dumbbell Shoulder Press', 'secondary', ['shoulders'], ['shoulder']),
+    a('Rear Delt', 'isolation', ['shoulders'], ['shoulder'], M),
+    a('Lateral Raise', 'isolation', ['shoulders'], ['shoulder'], M),
   ],
   legs: [
-    a('Back Squat', 'primary', ['knee', 'back', 'hip'], { step: 10, hinge: true }),
-    a('Front Squat', 'secondary', ['knee', 'back', 'wrist'], { step: 10 }),
-    a('Leg Curl', 'isolation', ['knee'], M),
-    a('Calf', 'isolation', ['ankle'], M),
+    a('Back Squat', 'primary', ['quads', 'glutes'], ['knee', 'back', 'hip'], { step: 10, hinge: true }),
+    a('Front Squat', 'secondary', ['quads'], ['knee', 'back', 'wrist'], { step: 10 }),
+    a('Leg Curl', 'isolation', ['hamstrings'], ['knee'], M),
+    a('Calf', 'isolation', ['calves'], ['ankle'], M),
   ],
 };
 
@@ -90,3 +91,7 @@ export const CONVERSION: Record<Exclude<Emphasis, 'calibration'>, number> = {
   moderate_hypertrophy: 0.8,
   high_volume: 0.65,
 };
+
+export const ALL_ANCHORS: Anchor[] = Object.values(TEMPLATES).flat();
+
+export const BARBELL = new Set(['Deadlift', 'Barbell Row', 'Barbell Shoulder Press', 'Back Squat', 'Front Squat']);

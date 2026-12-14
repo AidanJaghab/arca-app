@@ -76,7 +76,7 @@ describe('commands', () => {
   test.each([
     ['why', { kind: 'why' }],
     ['why this weight?', { kind: 'why' }],
-    ['plates 225', { kind: 'plates', total: 225, bar: 45 }],
+    ['plates 225', { kind: 'plates', total: 225, bar: undefined }],
     ['plates 135 bar 25', { kind: 'plates', total: 135, bar: 25 }],
     ['gym Equinox', { kind: 'gym', name: 'Equinox' }],
     ["I'm at Planet Fitness", { kind: 'gym', name: 'Planet Fitness' }],

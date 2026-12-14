@@ -1,4 +1,4 @@
-import { completedOfType } from './coach';
+import { completedOfType, working } from './coach';
 import { DAY_TYPES, TEMPLATES } from './program';
 import type { Anchor, DayType, Prescription, Session } from './types';
 
@@ -6,7 +6,8 @@ const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 const stem = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
 export function setsLogged(session: Session | undefined, name: string) {
-  return session?.exercises.find((e) => e.name === name)?.sets.length ?? 0;
+  const sets = session?.exercises.find((e) => e.name === name)?.sets ?? [];
+  return working(sets).length;
 }
 
 export function targetSets(p: Prescription) {

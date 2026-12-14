@@ -1,7 +1,9 @@
 import type { Area, DayType } from './types';
 
 export type Intent =
-  | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string }
+  | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string; warmup?: boolean }
+  | { kind: 'warmup' }
+  | { kind: 'bodyweight'; value: number }
   | { kind: 'start'; dayType: DayType }
   | { kind: 'ambiguous_pull' }
   | { kind: 'suggest' }
@@ -11,7 +13,7 @@ export type Intent =
   | { kind: 'discard' }
   | { kind: 'help' }
   | { kind: 'why' }
-  | { kind: 'plates'; total: number; bar: number }
+  | { kind: 'plates'; total: number; bar?: number }
   | { kind: 'injury'; area: Area }
   | { kind: 'recovered'; area: Area }
   | { kind: 'gym'; name: string }
@@ -104,11 +106,22 @@ export function parseMessage(input: string): Intent {
   const t = text.toLowerCase();
   if (!t) return { kind: 'unknown' };
 
+  const warm = text.match(/^(?:w|wu|warm ?-?up)[:\s]+(.+)$/i);
+  if (warm) {
+    const inner = parseSet(warm[1]);
+    if (inner && inner.kind === 'log') return { ...inner, warmup: true, text };
+  }
+
   const set = parseSet(text);
   if (set) return set;
 
+  if (/^warm ?-?ups?\??$/.test(t)) return { kind: 'warmup' };
+
+  const weigh = t.match(/^(?:weigh(?:ed)?(?: in)?(?: at)?|body ?weight(?: is)?|bw(?: is)?|i weigh)\s*(\d+(?:\.\d+)?)\s*(?:lbs?|kg|pounds?)?$/);
+  if (weigh) return { kind: 'bodyweight', value: Number(weigh[1]) };
+
   const plates = t.match(/^plates?\s+(\d+(?:\.\d+)?)(?:\s*(?:lbs?)?\s*(?:bar|on|with)\s*(\d+(?:\.\d+)?))?/);
-  if (plates) return { kind: 'plates', total: Number(plates[1]), bar: plates[2] ? Number(plates[2]) : 45 };
+  if (plates) return { kind: 'plates', total: Number(plates[1]), bar: plates[2] ? Number(plates[2]) : undefined };
 
   const gym = text.match(/^(?:gym|i'?m at|i am at|at|switch(?:ing)? to|new gym:?)\s+(.+)$/i);
   if (gym && !detectDay(gym[1])) return { kind: 'gym', name: gym[1].trim() };
