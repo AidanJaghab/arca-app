@@ -1,13 +1,33 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import type { ColorValue } from 'react-native';
+import { Text, View, type ColorValue } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { usePalette } from '@/components/theme';
+import { weekStreak } from '@/engine/stats';
+import { useStore } from '@/storage/sessions';
 
 const icon = (name: SymbolViewProps['name']) =>
   function TabIcon({ color }: { color: ColorValue }) {
     return <SymbolView name={name} tintColor={color} size={24} />;
   };
+
+function Streak() {
+  const c = usePalette();
+  const { sessions } = useStore();
+  const streak = weekStreak(sessions);
+  if (streak === 0) return null;
+  return (
+    <Animated.View key={streak} entering={ZoomIn.springify()} style={{ marginRight: 16 }}>
+      <View
+        accessibilityLabel={`${streak} week streak`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: c.chip, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+        <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} tintColor={c.accent} size={16} />
+        <Text style={{ color: c.accent, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{streak}</Text>
+      </View>
+    </Animated.View>
+  );
+}
 
 export default function TabsLayout() {
   const c = usePalette();
@@ -27,6 +47,7 @@ export default function TabsLayout() {
         options={{
           title: 'Coach',
           headerTitle: 'Arca',
+          headerRight: () => <Streak />,
           tabBarIcon: icon({ ios: 'bubble.left.and.bubble.right.fill', android: 'chat', web: 'chat' }),
         }}
       />

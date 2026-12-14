@@ -15,6 +15,7 @@ export type ChatMessage = {
   from: 'user' | 'arca';
   text: string;
   card?: { sessionId: string };
+  summary?: { sessionId: string };
   actions?: ChatAction[];
 };
 

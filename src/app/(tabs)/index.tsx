@@ -1,22 +1,26 @@
 import { useRef, useState } from 'react';
+import { SymbolView } from 'expo-symbols';
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { GREETING, respond } from '@/chat/respond';
+import { Celebration, GrowBar, PressableScale, Pulse, TypingDots } from '@/components/motion';
 import { clock, useRestTimer } from '@/components/rest-timer';
+import { SummaryCard } from '@/components/summary-card';
 import { usePalette } from '@/components/theme';
 import { WorkoutCard } from '@/components/workout-card';
 import { lbText, planSession } from '@/engine/coach';
 import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
+import { sessionSummary } from '@/engine/stats';
 import { useStore, type ChatMessage } from '@/storage/sessions';
 
 export default function Chat() {
@@ -25,24 +29,46 @@ export default function Chat() {
   const [draft, setDraft] = useState('');
   const list = useRef<FlatList<ChatMessage>>(null);
   const timer = useRestTimer();
+  const [typing, setTyping] = useState(false);
+  const [burst, setBurst] = useState(0);
+  const seen = useRef<Set<string> | null>(null);
 
   if (!store.ready) return <ActivityIndicator style={{ marginTop: 48 }} />;
+  if (seen.current === null) seen.current = new Set(store.messages.map((m) => m.id));
 
   const messages: ChatMessage[] = store.messages.length > 0 ? store.messages : [{ ...GREETING, id: 'greeting' }];
   const lastArca = [...messages].reverse().find((m) => m.from === 'arca');
   const open = store.sessions.find((s) => s.status === 'in_progress');
   const current = open ? currentPrescription(planSession(open, store.sessions, store.settings.injuries), open) : null;
 
+  const scroll = () => setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60);
+
   const send = (text: string) => {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean || typing) return;
     const intro = store.messages.length === 0 ? [GREETING] : [];
     const { replies, rest } = respond(clean, store);
-    store.addMessages([...intro, { from: 'user', text: clean }, ...replies]);
-    if (rest) timer.start(rest.seconds, rest.exercise);
-    else if (/^(done|finish|discard)/i.test(clean)) timer.skip();
+    store.addMessages([...intro, { from: 'user', text: clean }]);
     setDraft('');
-    setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
+    setTyping(true);
+    scroll();
+    const wait = 380 + Math.min(420, replies.reduce((n, r) => n + r.text.length, 0) * 3);
+    setTimeout(() => {
+      store.addMessages(replies);
+      setTyping(false);
+      const finished = replies.find((r) => r.summary);
+      const prInSummary = finished?.summary
+        ? (() => {
+            const all = store.readSessions();
+            const session = all.find((x) => x.id === finished.summary?.sessionId);
+            return session ? sessionSummary(session, all).prs.length > 0 : false;
+          })()
+        : false;
+      if (replies.some((r) => r.text.includes('New PR')) || prInSummary || finished) setBurst((b) => b + 1);
+      if (rest) timer.start(rest.seconds, rest.exercise);
+      else if (/^(done|finish|discard)/i.test(clean)) timer.skip();
+      scroll();
+    }, wait);
   };
 
   return (
@@ -57,49 +83,74 @@ export default function Chat() {
         contentContainerStyle={styles.list}
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
         keyboardShouldPersistTaps="handled"
+        ListFooterComponent={
+          typing ? (
+            <Animated.View entering={FadeIn.duration(150)} style={{ marginTop: 12 }}>
+              <TypingDots color={c.muted} background={c.card} border={c.border} />
+            </Animated.View>
+          ) : undefined
+        }
         renderItem={({ item }) => {
           const mine = item.from === 'user';
           const session = item.card ? store.sessions.find((s) => s.id === item.card?.sessionId) : undefined;
+          const finished = item.summary ? store.sessions.find((s) => s.id === item.summary?.sessionId) : undefined;
+          const fresh = !seen.current?.has(item.id);
           return (
-            <View style={[styles.message, mine ? styles.mine : styles.theirs]}>
+            <Animated.View
+              entering={fresh ? (mine ? FadeInUp.duration(220) : FadeInDown.duration(320)) : undefined}
+              style={[styles.message, mine ? styles.mine : styles.theirs]}>
               {item.text !== '' && (
                 <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
                   <Text style={[styles.text, { color: mine ? c.accentText : c.text }]}>{item.text}</Text>
                 </View>
               )}
               {session && <WorkoutCard session={session} sessions={store.sessions} injuries={store.settings.injuries} />}
-              {item === lastArca && item.actions && item.actions.length > 0 && (
+              {finished && <SummaryCard session={finished} sessions={store.sessions} />}
+              {!typing && item === lastArca && item.actions && item.actions.length > 0 && (
                 <View style={styles.actions}>
-                  {item.actions.map((a) => (
-                    <Pressable
-                      key={a.label}
-                      onPress={() => send(a.send)}
-                      style={({ pressed }) => [styles.action, { borderColor: c.accent, backgroundColor: pressed ? c.chip : c.bg }]}>
-                      <Text style={{ color: c.accent, fontWeight: '600' }}>{a.label}</Text>
-                    </Pressable>
+                  {item.actions.map((a, i) => (
+                    <Animated.View key={a.label} entering={FadeIn.delay(fresh ? 150 + i * 60 : 0).duration(250)}>
+                      <PressableScale
+                        onPress={() => send(a.send)}
+                        style={[styles.action, { borderColor: c.accent, backgroundColor: c.bg }]}>
+                        <Text style={{ color: c.accent, fontWeight: '600' }}>{a.label}</Text>
+                      </PressableScale>
+                    </Animated.View>
                   ))}
                 </View>
               )}
-            </View>
+            </Animated.View>
           );
         }}
       />
 
       {timer.active && (
-        <View style={[styles.rest, { backgroundColor: c.accent }]}>
-          <Text style={{ color: c.accentText, fontWeight: '800', fontSize: 22, fontVariant: ['tabular-nums'] }}>
-            {clock(timer.remaining)}
-          </Text>
-          <Text style={{ color: c.accentText, flex: 1, fontWeight: '600' }} numberOfLines={1}>
-            Rest · {timer.exercise} next
-          </Text>
-          <Pressable onPress={() => timer.start(timer.remaining + 30, timer.exercise)} style={styles.restButton}>
-            <Text style={{ color: c.accentText, fontWeight: '700' }}>+30s</Text>
-          </Pressable>
-          <Pressable onPress={timer.skip} style={styles.restButton}>
-            <Text style={{ color: c.accentText, fontWeight: '700' }}>Skip</Text>
-          </Pressable>
-        </View>
+        <Animated.View entering={FadeInDown.duration(250)} style={[styles.restWrap, { backgroundColor: c.accent }]}>
+          <View style={styles.rest}>
+            <Pulse active={timer.remaining <= 10}>
+              <Text style={{ color: c.accentText, fontWeight: '800', fontSize: 24, fontVariant: ['tabular-nums'] }}>
+                {clock(timer.remaining)}
+              </Text>
+            </Pulse>
+            <Text style={{ color: c.accentText, flex: 1, fontWeight: '600' }} numberOfLines={1}>
+              Rest · {timer.exercise} next
+            </Text>
+            <PressableScale onPress={() => timer.start(timer.remaining + 30, timer.exercise, true)} style={styles.restButton}>
+              <Text style={{ color: c.accentText, fontWeight: '700' }}>+30s</Text>
+            </PressableScale>
+            <PressableScale onPress={timer.skip} style={styles.restButton}>
+              <Text style={{ color: c.accentText, fontWeight: '700' }}>Skip</Text>
+            </PressableScale>
+          </View>
+          <GrowBar
+            fraction={timer.total ? timer.remaining / timer.total : 0}
+            color={c.accentText}
+            track="rgba(255,255,255,0.25)"
+            height={4}
+            duration={1000}
+            linear
+          />
+        </Animated.View>
       )}
 
       {!timer.active && open && current && (
@@ -121,13 +172,16 @@ export default function Chat() {
           returnKeyType="send"
           style={[styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
         />
-        <Pressable
+        <PressableScale
           onPress={() => send(draft)}
-          disabled={!draft.trim()}
-          style={[styles.send, { backgroundColor: c.accent, opacity: draft.trim() ? 1 : 0.4 }]}>
-          <Text style={{ color: c.accentText, fontWeight: '700' }}>Send</Text>
-        </Pressable>
+          disabled={!draft.trim() || typing}
+          scaleTo={0.88}
+          accessibilityLabel="Send"
+          style={[styles.send, { backgroundColor: c.accent, opacity: draft.trim() ? 1 : 0.35 }]}>
+          <SymbolView name={{ ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' }} tintColor={c.accentText} size={20} />
+        </PressableScale>
       </View>
+      <Celebration burst={burst} colors={[c.accent, '#93C5FD', '#1E3A8A', '#CBD5E1', '#FDE68A']} />
     </KeyboardAvoidingView>
   );
 }
@@ -142,9 +196,10 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   action: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   now: { borderTopWidth: 1, paddingHorizontal: 16, paddingVertical: 8 },
-  rest: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  restWrap: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 8 },
+  rest: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   restButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)' },
   inputBar: { flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1 },
   input: { flex: 1, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16 },
-  send: { borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

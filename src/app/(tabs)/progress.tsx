@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
+import { CountUp } from '@/components/motion';
 import { Bar, Card, Stat } from '@/components/ui';
 import { usePalette } from '@/components/theme';
 import { working } from '@/engine/coach';
@@ -12,6 +14,7 @@ import {
   MUSCLES,
   personalRecords,
   WEEKLY_SET_TARGET,
+  weekDays,
   weekStreak,
   weeklyMuscleSets,
   workoutsThisWeek,
@@ -32,14 +35,18 @@ export default function Progress() {
   const weights = settings.bodyweights ?? [];
   const latest = weights.at(-1);
   const first = weights[0];
+  const days = weekDays(sessions);
+  const today = (new Date().getDay() + 6) % 7;
 
   if (finished.length === 0) {
     return (
       <View style={[styles.empty, { backgroundColor: c.bg }]}>
-        <Text style={[styles.emptyTitle, { color: c.text }]}>No workouts yet</Text>
-        <Text style={{ color: c.muted, textAlign: 'center' }}>
-          Finish your first workout in the Coach tab and your progress, records and charts show up here.
-        </Text>
+        <Animated.Text entering={FadeInDown.duration(400)} style={[styles.emptyTitle, { color: c.text }]}>
+          Your progress starts with one workout
+        </Animated.Text>
+        <Animated.Text entering={FadeInDown.delay(120).duration(400)} style={{ color: c.muted, textAlign: 'center' }}>
+          Tell the Coach what you&apos;re training. Records, charts and streaks show up here after you finish.
+        </Animated.Text>
       </View>
     );
   }
@@ -47,10 +54,24 @@ export default function Progress() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Card title="This week">
+        <View style={styles.week}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+            <View key={i} style={styles.day}>
+              <Text style={{ color: i === today ? c.accent : c.muted, fontSize: 12, fontWeight: i === today ? '800' : '600' }}>{d}</Text>
+              {days[i] ? (
+                <Animated.View entering={ZoomIn.delay(i * 60).springify()} style={[styles.dayDot, { backgroundColor: c.accent }]}>
+                  <Text style={{ color: c.accentText, fontWeight: '900', fontSize: 13 }}>✓</Text>
+                </Animated.View>
+              ) : (
+                <View style={[styles.dayDot, { borderWidth: i === today ? 2 : 1, borderColor: i === today ? c.accent : c.border }]} />
+              )}
+            </View>
+          ))}
+        </View>
         <View style={styles.stats}>
           <Stat label="workouts" value={`${workoutsThisWeek(sessions)}/${target}`} />
-          <Stat label="week streak" value={String(weekStreak(sessions))} />
-          <Stat label="all time" value={String(finished.length)} />
+          <Stat label="week streak" value={<CountUp value={weekStreak(sessions)} />} />
+          <Stat label="all time" value={<CountUp value={finished.length} />} />
         </View>
       </Card>
 
@@ -132,8 +153,11 @@ export default function Progress() {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 14, paddingBottom: 40 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
-  emptyTitle: { fontSize: 20, fontWeight: '700' },
+  emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center' },
   stats: { flexDirection: 'row', gap: 12 },
+  week: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  day: { alignItems: 'center', gap: 6 },
+  dayDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   muscle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   muscleName: { width: 96, fontSize: 15 },
   count: { width: 26, textAlign: 'right', fontVariant: ['tabular-nums'] },

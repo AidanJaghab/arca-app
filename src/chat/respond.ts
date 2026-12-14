@@ -279,7 +279,8 @@ export function respond(input: string, store: Store): Response {
       }
       store.finish(open.id);
       const next = planDay(open.dayType, store.readSessions()).emphasis;
-      return only(arca(`Saved. ${sets} sets. Next ${DAY_LABELS[open.dayType]}: ${EMPHASIS_LABELS[next]}.`, {
+      return only(arca(`Next ${DAY_LABELS[open.dayType]}: ${EMPHASIS_LABELS[next]}.`, {
+        summary: { sessionId: open.id },
         actions: [{ label: "What's today?", send: "What's today?" }],
       }));
     }
