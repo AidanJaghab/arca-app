@@ -119,17 +119,18 @@ const noise = (n: number) => {
   return x - Math.floor(x);
 };
 
-type Particle = { dx: number; up: number; spin: number; size: number; color: string; round: boolean };
+type Particle = { x: number; delay: number; fall: number; sway: number; phase: number; spin: number; size: number; color: string; round: boolean };
 
-function Piece({ p, progress }: { p: Particle; progress: SharedValue<number> }) {
+function Piece({ p, progress, height }: { p: Particle; progress: SharedValue<number>; height: number }) {
   const style = useAnimatedStyle(() => {
-    const t = progress.value;
+    const t = Math.max(0, Math.min(1, (progress.value - p.delay) / (1 - p.delay)));
     return {
-      opacity: t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25,
+      opacity: t === 0 ? 0 : t < 0.85 ? 1 : 1 - (t - 0.85) / 0.15,
       transform: [
-        { translateX: p.dx * t },
-        { translateY: -p.up * t + 900 * t * t },
+        { translateX: Math.sin(p.phase + t * 6) * p.sway },
+        { translateY: t * (height + 60) * p.fall },
         { rotate: `${p.spin * t}deg` },
+        { rotateX: `${t * 720}deg` },
       ],
     };
   });
@@ -137,7 +138,7 @@ function Piece({ p, progress }: { p: Particle; progress: SharedValue<number> }) 
     <Animated.View
       style={[
         styles.piece,
-        { width: p.size, height: p.round ? p.size : p.size * 0.45, borderRadius: p.round ? p.size / 2 : 1.5, backgroundColor: p.color },
+        { left: `${p.x * 100}%`, width: p.size, height: p.round ? p.size : p.size * 0.45, borderRadius: p.round ? p.size / 2 : 1.5, backgroundColor: p.color },
         style,
       ]}
     />
@@ -147,27 +148,31 @@ function Piece({ p, progress }: { p: Particle; progress: SharedValue<number> }) 
 export function Celebration({ burst, colors }: { burst: number; colors: string[] }) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
+  const [height, setHeight] = useState(800);
   const particles = useMemo<Particle[]>(() => {
     if (burst === 0) return [];
-    return Array.from({ length: 36 }, (_, i) => ({
-      dx: (noise(burst * 97 + i) - 0.5) * 520,
-      up: 520 + noise(burst * 131 + i * 3) * 380,
-      spin: (noise(burst * 53 + i * 7) - 0.5) * 900,
+    return Array.from({ length: 70 }, (_, i) => ({
+      x: noise(burst * 97 + i),
+      delay: noise(burst * 13 + i * 5) * 0.35,
+      fall: 0.85 + noise(burst * 131 + i * 3) * 0.3,
+      sway: 12 + noise(burst * 71 + i * 2) * 28,
+      phase: noise(burst * 29 + i) * 6.28,
+      spin: (noise(burst * 53 + i * 7) - 0.5) * 1080,
       size: 7 + noise(burst * 17 + i * 11) * 6,
       color: colors[i % colors.length],
-      round: i % 3 === 0,
+      round: i % 4 === 0,
     }));
   }, [burst, colors]);
   useEffect(() => {
     if (burst === 0 || reduced) return;
     progress.set(0);
-    progress.set(withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }));
+    progress.set(withTiming(1, { duration: 3200, easing: Easing.in(Easing.quad) }));
   }, [burst, reduced, progress]);
   if (burst === 0 || reduced) return null;
   return (
-    <View pointerEvents="none" style={styles.burst}>
+    <View pointerEvents="none" style={styles.burst} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       {particles.map((p, i) => (
-        <Piece key={`${burst}-${i}`} p={p} progress={progress} />
+        <Piece key={`${burst}-${i}`} p={p} progress={progress} height={height} />
       ))}
     </View>
   );
@@ -177,6 +182,6 @@ const styles = StyleSheet.create({
   track: { overflow: 'hidden', flex: 1 },
   typing: { flexDirection: 'row', gap: 5, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 14, alignSelf: 'flex-start' },
   dot: { width: 7, height: 7, borderRadius: 3.5 },
-  burst: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
-  piece: { position: 'absolute', bottom: 80 },
+  burst: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  piece: { position: 'absolute', top: -24 },
 });

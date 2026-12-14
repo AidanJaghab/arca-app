@@ -14,6 +14,7 @@ import {
   MUSCLES,
   personalRecords,
   WEEKLY_SET_TARGET,
+  strengthScore,
   weekDays,
   weekStreak,
   weeklyMuscleSets,
@@ -36,6 +37,7 @@ export default function Progress() {
   const latest = weights.at(-1);
   const first = weights[0];
   const days = weekDays(sessions);
+  const strength = strengthScore(sessions);
   const today = (new Date().getDay() + 6) % 7;
 
   if (finished.length === 0) {
@@ -53,6 +55,25 @@ export default function Progress() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
+      {strength.score > 0 && (
+        <Animated.View entering={FadeInDown.duration(400)} style={[styles.score, { backgroundColor: c.accent }]}>
+          <Text style={{ color: c.accentText, opacity: 0.85, fontWeight: '700' }}>Strength score</Text>
+          <View style={styles.scoreRow}>
+            <Text style={[styles.scoreValue, { color: c.accentText }]}>
+              <CountUp value={Math.round(shown(strength.score))} format={(n) => n.toLocaleString()} duration={1100} />
+            </Text>
+            {strength.change !== 0 && (
+              <Text style={{ color: c.accentText, fontWeight: '800', fontSize: 16 }}>
+                {strength.change > 0 ? '▲' : '▼'} {Math.abs(Math.round(shown(strength.change)))} in 4 weeks
+              </Text>
+            )}
+          </View>
+          <Text style={{ color: c.accentText, opacity: 0.8, fontSize: 13 }}>
+            Your best estimated maxes added up across {strength.lifts.join(', ')}, in {getUnit()}.
+          </Text>
+        </Animated.View>
+      )}
+
       <Card title="This week">
         <View style={styles.week}>
           {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
@@ -155,6 +176,9 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
   emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center' },
   stats: { flexDirection: 'row', gap: 12 },
+  score: { borderRadius: 16, padding: 18, gap: 6 },
+  scoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' },
+  scoreValue: { fontSize: 42, fontWeight: '900', fontVariant: ['tabular-nums'] },
   week: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   day: { alignItems: 'center', gap: 6 },
   dayDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

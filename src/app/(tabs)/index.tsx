@@ -20,7 +20,8 @@ import { usePalette } from '@/components/theme';
 import { WorkoutCard } from '@/components/workout-card';
 import { lbText, planSession } from '@/engine/coach';
 import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
-import { sessionSummary } from '@/engine/stats';
+import { setText } from '@/engine/format';
+import { lastTime, sessionSummary } from '@/engine/stats';
 import { useStore, type ChatMessage } from '@/storage/sessions';
 
 export default function Chat() {
@@ -40,6 +41,7 @@ export default function Chat() {
   const lastArca = [...messages].reverse().find((m) => m.from === 'arca');
   const open = store.sessions.find((s) => s.status === 'in_progress');
   const current = open ? currentPrescription(planSession(open, store.sessions, store.settings.injuries), open) : null;
+  const previous = open && current ? lastTime(store.sessions, current.anchor.name, open.id) : null;
 
   const scroll = () => setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60);
 
@@ -133,7 +135,7 @@ export default function Chat() {
               </Text>
             </Pulse>
             <Text style={{ color: c.accentText, flex: 1, fontWeight: '600' }} numberOfLines={1}>
-              Rest · {timer.exercise} next
+              Rest · {current?.anchor.name ?? timer.exercise} next
             </Text>
             <PressableScale onPress={() => timer.start(timer.remaining + 30, timer.exercise, true)} style={styles.restButton}>
               <Text style={{ color: c.accentText, fontWeight: '700' }}>+30s</Text>
@@ -142,6 +144,11 @@ export default function Chat() {
               <Text style={{ color: c.accentText, fontWeight: '700' }}>Skip</Text>
             </PressableScale>
           </View>
+          {previous && (
+            <Text style={{ color: c.accentText, opacity: 0.85, fontSize: 13 }} numberOfLines={1}>
+              Last time: {previous.sets.map(setText).join(', ')}
+            </Text>
+          )}
           <GrowBar
             fraction={timer.total ? timer.remaining / timer.total : 0}
             color={c.accentText}
@@ -159,6 +166,11 @@ export default function Chat() {
             {current.anchor.name} · set {Math.min(setsLogged(open, current.anchor.name) + 1, targetSets(current))}/{targetSets(current)}
             {current.loadLb !== null ? ` · ${lbText(current.loadLb)}` : ''}
           </Text>
+          {previous && (
+            <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={1}>
+              Last time: {previous.sets.map(setText).join(', ')}
+            </Text>
+          )}
         </View>
       )}
 
