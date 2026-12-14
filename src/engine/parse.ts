@@ -1,4 +1,4 @@
-import type { DayType } from './types';
+import type { Area, DayType } from './types';
 
 export type Intent =
   | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string }
@@ -10,7 +10,32 @@ export type Intent =
   | { kind: 'finish' }
   | { kind: 'discard' }
   | { kind: 'help' }
+  | { kind: 'why' }
+  | { kind: 'plates'; total: number; bar: number }
+  | { kind: 'injury'; area: Area }
+  | { kind: 'recovered'; area: Area }
+  | { kind: 'gym'; name: string }
   | { kind: 'unknown' };
+
+const AREA_WORDS: [Area, string[]][] = [
+  ['shoulder', ['shoulder', 'shoulders', 'rotator cuff']],
+  ['elbow', ['elbow', 'elbows', 'tennis elbow']],
+  ['wrist', ['wrist', 'wrists']],
+  ['back', ['back', 'lower back', 'low back', 'spine']],
+  ['hip', ['hip', 'hips', 'groin']],
+  ['knee', ['knee', 'knees']],
+  ['ankle', ['ankle', 'ankles', 'achilles']],
+];
+
+const PAIN = /\b(hurt|hurts|hurting|pain|painful|sore|tweaked|injur\w*|ache|aches|aching|strain\w*|pulled|bothering|messed up)\b/;
+const BETTER = /\b(better|fine|healed|good now|recovered|ok now|okay now|all good|no longer hurts|doesn't hurt|doesnt hurt)\b/;
+
+function areaIn(t: string): Area | null {
+  for (const [area, words] of AREA_WORDS) {
+    if (words.some((w) => new RegExp(`\\b${w}\\b`).test(t))) return area;
+  }
+  return null;
+}
 
 const DAY_PHRASES: [DayType, string[]][] = [
   ['pull_1', ['pull 1', 'pull1', 'pull one', 'first pull', 'hinge', 'deadlift']],
@@ -81,6 +106,19 @@ export function parseMessage(input: string): Intent {
 
   const set = parseSet(text);
   if (set) return set;
+
+  const plates = t.match(/^plates?\s+(\d+(?:\.\d+)?)(?:\s*(?:lbs?)?\s*(?:bar|on|with)\s*(\d+(?:\.\d+)?))?/);
+  if (plates) return { kind: 'plates', total: Number(plates[1]), bar: plates[2] ? Number(plates[2]) : 45 };
+
+  const gym = text.match(/^(?:gym|i'?m at|i am at|at|switch(?:ing)? to|new gym:?)\s+(.+)$/i);
+  if (gym && !detectDay(gym[1])) return { kind: 'gym', name: gym[1].trim() };
+  if (t === 'gym' || t === 'which gym') return { kind: 'gym', name: '' };
+
+  const area = areaIn(t);
+  if (area && BETTER.test(t)) return { kind: 'recovered', area };
+  if (area && PAIN.test(t)) return { kind: 'injury', area };
+
+  if (/^why\b/.test(t) || has(t, ['why this weight', 'where does', 'how did you get'])) return { kind: 'why' };
 
   if (has(t, ['undo', 'delete last', 'remove last', 'oops'])) return { kind: 'undo' };
   if (has(t, ['discard', 'cancel workout', 'scrap'])) return { kind: 'discard' };

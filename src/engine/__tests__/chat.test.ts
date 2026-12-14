@@ -38,7 +38,7 @@ describe('parseMessage commands', () => {
     ['what should I train', 'suggest'],
     ['help', 'help'],
     ['pull day', 'ambiguous_pull'],
-    ['my knee hurts', 'unknown'],
+    ['how much protein should I eat', 'unknown'],
   ])('%s -> %s', (text, kind) => {
     expect(parseMessage(text).kind).toBe(kind);
   });

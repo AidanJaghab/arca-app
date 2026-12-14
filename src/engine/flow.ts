@@ -16,12 +16,12 @@ export function targetSets(p: Prescription) {
 export function currentPrescription(prescriptions: Prescription[], session: Session): Prescription | null {
   const focused = prescriptions.find((p) => p.anchor.name === session.focus);
   if (focused) return focused;
-  return prescriptions.find((p) => setsLogged(session, p.anchor.name) < targetSets(p)) ?? null;
+  return prescriptions.find((p) => !p.skipped && setsLogged(session, p.anchor.name) < targetSets(p)) ?? null;
 }
 
 export function nextPrescription(prescriptions: Prescription[], session: Session, from: string): Prescription | null {
   const start = prescriptions.findIndex((p) => p.anchor.name === from);
-  const after = prescriptions.slice(start + 1);
+  const after = prescriptions.slice(start + 1).filter((p) => !p.skipped);
   return after.find((p) => setsLogged(session, p.anchor.name) < targetSets(p)) ?? after[0] ?? null;
 }
 

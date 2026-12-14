@@ -8,7 +8,7 @@ import {
   ROTATION,
   TEMPLATES,
 } from './program';
-import type { Anchor, DayType, Emphasis, LoggedSet, Prescription, Session } from './types';
+import type { Anchor, Area, DayType, Emphasis, LoggedSet, Prescription, Session } from './types';
 
 type Actual = { date: string; emphasis: Emphasis; sets: LoggedSet[] };
 
@@ -16,7 +16,7 @@ export const lbText = (lb: number) => (lb === 0 ? 'bodyweight' : `${lb} lb`);
 
 export const roundLoad = (lb: number) => Math.round(lb / 5) * 5;
 
-const day = (iso: string) => iso.slice(0, 10);
+const sameGym = (s: Session, gym: string | undefined) => (s.gym ?? '') === (gym ?? '');
 
 export function completedOfType(sessions: Session[], dayType: DayType): Session[] {
   return sessions
@@ -68,19 +68,27 @@ function calibrationPrescription(anchor: Anchor): Prescription {
     reason: primary
       ? 'Ramp up in sets of 5. Stop at the first set you could do 2 more reps with. That set becomes your baseline.'
       : `Find a weight you can lift for ${CALIBRATION_RANGES[anchor.role].join('-')} reps with 2 reps left. 2 sets.`,
+    source: null,
+    skipped: null,
   };
 }
 
-export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: Session[]): Prescription {
+export function prescribeAnchor(
+  anchor: Anchor,
+  emphasis: Emphasis,
+  completed: Session[],
+  gym?: string,
+): Prescription {
   if (emphasis === 'calibration') return calibrationPrescription(anchor);
 
   const repRange = (anchor.lowRepHinge && HINGE_OVERRIDES[emphasis]) || REP_RANGES[emphasis][anchor.role];
   const topSet = anchor.role === 'primary' && emphasis !== 'heavy';
   const sets = topSet ? 2 : 3;
   const label = EMPHASIS_LABELS[emphasis].toLowerCase();
-  const base = { anchor, emphasis, sets, repRange, topSet };
+  const base = { anchor, emphasis, sets, repRange, topSet, skipped: null };
+  const pool = anchor.machine ? completed.filter((s) => sameGym(s, gym)) : completed;
 
-  const same = lastActual(completed, anchor.name, emphasis);
+  const same = lastActual(pool, anchor.name, emphasis);
   if (same) {
     const work = workSets(same.sets, topSet);
     const hitTop = work.sets.length >= sets && work.sets.every((s) => s.reps >= repRange[1]);
@@ -93,10 +101,11 @@ export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: S
       reason: hitTop
         ? `Last ${label} day you hit ${repRange[1]}+ reps on every set at ${lbText(work.weight)}. Add ${anchor.loadStepLb} lb and build back up from ${repRange[0]} reps.`
         : `Last ${label} day: ${reps} reps at ${lbText(work.weight)}. Same weight, beat those reps. Add ${anchor.loadStepLb} lb once every set hits ${repRange[1]}.`,
+      source: { date: same.date, sets: same.sets },
     };
   }
 
-  const latest = lastActual(completed, anchor.name);
+  const latest = lastActual(pool, anchor.name);
   if (latest) {
     const ref = latest.sets.reduce((best, s) => (s.weightLb > best.weightLb ? s : best));
     const pct = CONVERSION[emphasis];
@@ -105,7 +114,19 @@ export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: S
       topSetLb: null,
       loadLb: roundLoad(ref.weightLb * pct),
       basis: 'conversion',
-      reason: `First ${label} day for this lift. ${ref.weightLb === 0 ? 'Same as' : `Starting at ${Math.round(pct * 100)}% of`} your ${lbText(ref.weightLb)} x ${ref.reps} from ${day(latest.date)}. Adjust by feel.`,
+      reason: `First ${label} day for this lift. ${ref.weightLb === 0 ? 'Same as' : `Starting at ${Math.round(pct * 100)}% of`} your ${lbText(ref.weightLb)} x ${ref.reps}. Adjust by feel.`,
+      source: { date: latest.date, sets: latest.sets },
+    };
+  }
+
+  if (anchor.machine && lastActual(completed, anchor.name)) {
+    return {
+      ...base,
+      topSetLb: null,
+      loadLb: null,
+      basis: 'new_gym',
+      reason: `Machines differ between gyms, so your old numbers don't carry over. Find a weight for ${repRange[0]}-${repRange[1]} reps with 2 left and Arca tracks this gym separately.`,
+      source: null,
     };
   }
 
@@ -115,20 +136,73 @@ export function prescribeAnchor(anchor: Anchor, emphasis: Emphasis, completed: S
     loadLb: null,
     basis: 'no_history',
     reason: 'No logged sets for this lift yet. Work up to a weight you could lift for 2 more reps, log it, and Arca will use it from then on.',
+    source: null,
   };
 }
 
-export function planDay(dayType: DayType, sessions: Session[]) {
+function withInjuries(prescriptions: Prescription[], injuries: Area[]) {
+  return prescriptions.map((p) => ({ ...p, skipped: p.anchor.areas.find((a) => injuries.includes(a)) ?? null }));
+}
+
+export function planDay(dayType: DayType, sessions: Session[], gym?: string, injuries: Area[] = []) {
   const completed = completedOfType(sessions, dayType);
   const emphasis = nextEmphasis(completed.map((s) => s.emphasis));
   return {
     dayType,
     emphasis,
-    prescriptions: TEMPLATES[dayType].map((anchor) => prescribeAnchor(anchor, emphasis, completed)),
+    prescriptions: withInjuries(
+      TEMPLATES[dayType].map((anchor) => prescribeAnchor(anchor, emphasis, completed, gym)),
+      injuries,
+    ),
   };
 }
 
-export function planSession(session: Session, sessions: Session[]) {
+export function planSession(session: Session, sessions: Session[], injuries: Area[] = []) {
   const completed = completedOfType(sessions, session.dayType);
-  return TEMPLATES[session.dayType].map((anchor) => prescribeAnchor(anchor, session.emphasis, completed));
+  return withInjuries(
+    TEMPLATES[session.dayType].map((anchor) => prescribeAnchor(anchor, session.emphasis, completed, session.gym)),
+    injuries,
+  );
+}
+
+export function restSeconds(p: Prescription) {
+  if (p.anchor.role === 'primary') return p.emphasis === 'heavy' ? 180 : 150;
+  return p.anchor.role === 'secondary' ? 120 : 75;
+}
+
+export const e1rm = (s: LoggedSet) => s.weightLb * (1 + s.reps / 30);
+
+export function priorBest(sessions: Session[], anchorName: string, before: string): LoggedSet | null {
+  let best: LoggedSet | null = null;
+  for (const s of sessions) {
+    for (const ex of s.exercises) {
+      if (!matches(ex.name, anchorName)) continue;
+      for (const set of ex.sets) {
+        if (set.loggedAt >= before || set.weightLb <= 0) continue;
+        if (!best || e1rm(set) > e1rm(best)) best = set;
+      }
+    }
+  }
+  return best;
+}
+
+export function isPR(sessions: Session[], anchorName: string, set: LoggedSet) {
+  if (set.weightLb <= 0) return false;
+  const best = priorBest(sessions, anchorName, set.loggedAt);
+  return best !== null && e1rm(set) > e1rm(best);
+}
+
+const PLATES = [45, 35, 25, 10, 5, 2.5];
+
+export function platesPerSide(total: number, bar = 45) {
+  let left = (total - bar) / 2;
+  if (left < 0) return null;
+  const plates: number[] = [];
+  for (const p of PLATES) {
+    while (left >= p - 1e-9) {
+      plates.push(p);
+      left -= p;
+    }
+  }
+  return { plates, leftover: Math.round(left * 2 * 100) / 100 };
 }

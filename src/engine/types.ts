@@ -4,11 +4,15 @@ export type Emphasis = 'calibration' | 'heavy' | 'moderate_hypertrophy' | 'high_
 
 export type Role = 'primary' | 'secondary' | 'isolation';
 
+export type Area = 'shoulder' | 'elbow' | 'wrist' | 'back' | 'hip' | 'knee' | 'ankle';
+
 export type Anchor = {
   name: string;
   role: Role;
   loadStepLb: number;
   lowRepHinge?: boolean;
+  machine?: boolean;
+  areas: Area[];
 };
 
 export type LoggedSet = {
@@ -32,11 +36,12 @@ export type Session = {
   status: 'in_progress' | 'completed';
   exercises: LoggedExercise[];
   focus?: string;
+  gym?: string;
 };
 
 export type RepRange = [number, number];
 
-export type Basis = 'calibration' | 'progression' | 'conversion' | 'no_history';
+export type Basis = 'calibration' | 'progression' | 'conversion' | 'no_history' | 'new_gym';
 
 export type Prescription = {
   anchor: Anchor;
@@ -48,4 +53,6 @@ export type Prescription = {
   loadLb: number | null;
   basis: Basis;
   reason: string;
+  source: { date: string; sets: LoggedSet[] } | null;
+  skipped: Area | null;
 };
