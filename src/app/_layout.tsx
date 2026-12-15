@@ -37,8 +37,8 @@ function Navigator() {
           name="index"
           options={{ title: 'Arca', headerTitle: () => <Wordmark />, headerTitleAlign: 'left', headerRight: () => <HeaderActions /> }}
         />
-        <Stack.Screen name="stats" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="profile" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="stats" options={{ headerShown: false, presentation: 'modal', gestureEnabled: true }} />
+        <Stack.Screen name="profile" options={{ headerShown: false, presentation: 'modal', gestureEnabled: true }} />
         <Stack.Screen name="workout/[id]" options={{ title: 'Workout' }} />
         <Stack.Screen name="lift/[name]" options={{ title: 'Lift' }} />
       </Stack.Protected>
