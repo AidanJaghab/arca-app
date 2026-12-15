@@ -6,6 +6,7 @@ import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { CountUp } from '@/components/motion';
 import { Rings } from '@/components/rings';
+import { CloseButton } from '@/components/header';
 import { usePalette, type Palette } from '@/components/theme';
 import { Bar, Card, LargeTitle } from '@/components/ui';
 import { awards, rings, type Award } from '@/engine/awards';
@@ -70,7 +71,7 @@ export default function Progress() {
   if (finished.length === 0) {
     return (
       <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page}>
-        <LargeTitle title="Summary" kicker={kicker()} />
+        <LargeTitle title="Stats" kicker={kicker()} right={<CloseButton />} />
         <View style={[styles.emptyCard, { backgroundColor: c.card }]}>
           <Rings
             rings={[
@@ -107,7 +108,7 @@ export default function Progress() {
 
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page}>
-      <LargeTitle title="Summary" kicker={kicker()} />
+      <LargeTitle title="Stats" kicker={kicker()} right={<CloseButton />} />
 
       <Card title="This Week">
         <View style={styles.activity}>

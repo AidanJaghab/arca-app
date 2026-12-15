@@ -1,7 +1,13 @@
-import type { Area, DayType } from './types';
+import { exerciseInText, type Equipment } from './catalog';
+import { muscleInText } from './series';
+import type { Area, DayType, Muscle } from './types';
 
 export type Intent =
   | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string; warmup?: boolean; added?: boolean }
+  | { kind: 'chart'; spec: ChartSpec }
+  | { kind: 'exercises'; query?: string; muscle?: Muscle; equipment?: Equipment; mine?: boolean }
+  | { kind: 'add_prompt' }
+  | { kind: 'history'; dayTypes?: DayType[] }
   | { kind: 'new_exercise'; name: string; set?: { weightLb: number; reps: number } }
   | { kind: 'warmup' }
   | { kind: 'bodyweight'; value: number }
@@ -119,6 +125,9 @@ export function parseMessage(input: string): Intent {
     return { kind: 'new_exercise', name, ...(set && set.kind === 'log' ? { set: { weightLb: set.weightLb, reps: set.reps } } : {}) };
   }
 
+  const query = parseQuery(t);
+  if (query) return query;
+
   const warm = text.match(/^(?:w|wu|warm ?-?up)[:\s]+(.+)$/i);
   if (warm) {
     const inner = parseSet(warm[1]);
@@ -189,4 +198,66 @@ export function parseMessage(input: string): Intent {
   if (day === 'ambiguous_pull') return { kind: 'ambiguous_pull' };
   if (day) return { kind: 'start', dayType: day };
   return { kind: 'unknown' };
+}
+
+export type ChartSpec =
+  | { kind: 'lift'; name: string }
+  | { kind: 'muscle'; muscle: Muscle }
+  | { kind: 'prs'; days: number }
+  | { kind: 'bodyweight' }
+  | { kind: 'volume' }
+  | { kind: 'strength' };
+
+const EQUIPMENT_WORDS: Record<string, Equipment> = {
+  barbell: 'barbell', dumbbell: 'dumbbell', dumbbells: 'dumbbell', machine: 'machine', machines: 'machine', cable: 'cable', cables: 'cable',
+  smith: 'smith', bodyweight: 'bodyweight', kettlebell: 'kettlebell', band: 'band', bands: 'band', landmine: 'landmine',
+};
+
+function dayTypesIn(t: string): DayType[] | undefined {
+  if (/\bpull ?1\b/.test(t)) return ['pull_1'];
+  if (/\bpull ?2\b/.test(t)) return ['pull_2'];
+  if (/\bpull\b/.test(t)) return ['pull_1', 'pull_2'];
+  if (/\bpush\b/.test(t)) return ['push'];
+  if (/\blegs?\b/.test(t)) return ['legs'];
+  if (/\bshoulders?\b/.test(t)) return ['shoulders'];
+  return undefined;
+}
+
+function parseQuery(t: string): Intent | null {
+  if (/^add (?:an? |new )?exercises?$/.test(t)) return { kind: 'add_prompt' };
+
+  if (/\b(?:what did i do|show me|show|last|previous)\b/.test(t) && /\b(?:last|previous)\s+(?:push|pull ?[12]?|legs?|shoulders?|workout|session|time i trained)\b/.test(t)) {
+    return { kind: 'history', dayTypes: dayTypesIn(t.replace(/^.*?\b(?:last|previous)\b/, '')) };
+  }
+
+  const search = t.match(/^(?:find|search|look up)(?: for)?\s+(.+?)(?:\s+exercises?)?$/);
+  if (search) {
+    const q = search[1];
+    const muscle = muscleInText(q) ?? undefined;
+    const equipment = Object.entries(EQUIPMENT_WORDS).find(([w]) => new RegExp(`\\b${w}\\b`).test(q))?.[1];
+    return { kind: 'exercises', query: muscle || equipment ? undefined : q, muscle, equipment };
+  }
+  if (/\bexercises\b|\bexercise list\b|\bmy lifts\b/.test(t)) {
+    const muscle = muscleInText(t) ?? undefined;
+    const equipment = Object.entries(EQUIPMENT_WORDS).find(([w]) => new RegExp(`\\b${w}\\b`).test(t))?.[1];
+    const mine = /\b(my|i(?:'ve| have)? done|logged)\b/.test(t) && !muscle && !equipment;
+    return { kind: 'exercises', muscle, equipment, mine };
+  }
+
+  const asking =
+    /^(?:show|chart|graph|plot|see|view|how'?s|how is|how are|how has|how have)\b/.test(t) ||
+    /\b(?:chart|graph|trend|progress|volume|prs|records)\b/.test(t);
+  if (!asking || /\b(?:hurts?|pain|sore|tweaked|injur\w*|better|healed)\b/.test(t)) return null;
+  if (/\b(?:prs?|records?|personal bests?)\b/.test(t)) {
+    const days = /\bweek\b/.test(t) ? 7 : /\byear\b/.test(t) ? 365 : /\b(?:all|ever|time)\b/.test(t) ? 3650 : 30;
+    return { kind: 'chart', spec: { kind: 'prs', days } };
+  }
+  if (/\b(?:body ?weight|weigh-?ins?|my weight)\b/.test(t)) return { kind: 'chart', spec: { kind: 'bodyweight' } };
+  if (/\bstrength\b/.test(t)) return { kind: 'chart', spec: { kind: 'strength' } };
+  const lift = exerciseInText(t);
+  if (lift) return { kind: 'chart', spec: { kind: 'lift', name: lift.name } };
+  const muscle = muscleInText(t);
+  if (muscle) return { kind: 'chart', spec: { kind: 'muscle', muscle } };
+  if (/\b(?:volume|sets per week|weekly sets|progress|stats)\b/.test(t)) return { kind: 'chart', spec: { kind: 'volume' } };
+  return null;
 }

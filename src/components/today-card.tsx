@@ -16,7 +16,7 @@ const ago = (iso: string) => {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
 };
 
-export function TodayCard({ onStart }: { onStart: (text: string) => void }) {
+export function TodayCard({ onStart, compact = false }: { onStart: (text: string) => void; compact?: boolean }) {
   const c = usePalette();
   const { sessions, settings } = useStore();
   const day = suggestDay(sessions);
@@ -27,6 +27,22 @@ export function TodayCard({ onStart }: { onStart: (text: string) => void }) {
   const week = weekDays(sessions);
   const trained = week.filter(Boolean).length;
   const target = settings.daysPerWeek ?? 4;
+
+  if (compact) {
+    return (
+      <Animated.View entering={FadeInDown.duration(250)} style={[styles.compact, { backgroundColor: c.card }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.kicker, { color: c.muted, opacity: 1 }]}>UP NEXT</Text>
+          <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }} numberOfLines={1}>
+            {DAY_LABELS[day].split(' (')[0]} · {EMPHASIS_LABELS[emphasis]} · {minutes} min
+          </Text>
+        </View>
+        <PressableScale onPress={() => onStart(DAY_LABELS[day].split(' (')[0])} style={[styles.compactStart, { backgroundColor: c.accent }]}>
+          <Text style={{ color: c.accentText, fontWeight: '700' }}>Start</Text>
+        </PressableScale>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View entering={FadeInDown.duration(350)} style={[styles.card, { backgroundColor: c.accent }]}>
@@ -53,6 +69,8 @@ export function TodayCard({ onStart }: { onStart: (text: string) => void }) {
 }
 
 const styles = StyleSheet.create({
+  compact: { marginHorizontal: 12, marginBottom: 6, borderRadius: 16, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  compactStart: { paddingHorizontal: 18, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   card: { marginHorizontal: 12, marginBottom: 8, borderRadius: 22, padding: 18, gap: 4 },
   top: { flexDirection: 'row', justifyContent: 'space-between' },
   kicker: { fontSize: 12, fontWeight: '800', letterSpacing: 1, opacity: 0.8 },

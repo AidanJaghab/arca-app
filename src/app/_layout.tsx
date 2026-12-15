@@ -1,8 +1,10 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/auth/auth';
+import { HeaderActions, Wordmark } from '@/components/header';
 import { usePalette } from '@/components/theme';
 import { SessionsProvider, useStore } from '@/storage/sessions';
 
@@ -31,7 +33,12 @@ function Navigator() {
         contentStyle: { backgroundColor: c.bg },
       }}>
       <Stack.Protected guard={signedIn && onboarded}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Arca' }} />
+        <Stack.Screen
+          name="index"
+          options={{ title: 'Arca', headerTitle: () => <Wordmark />, headerTitleAlign: 'left', headerRight: () => <HeaderActions /> }}
+        />
+        <Stack.Screen name="stats" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="profile" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="workout/[id]" options={{ title: 'Workout' }} />
         <Stack.Screen name="lift/[name]" options={{ title: 'Lift' }} />
       </Stack.Protected>
@@ -49,11 +56,13 @@ function Navigator() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <SessionsProvider>
-        <StatusBar style="auto" />
-        <Navigator />
-      </SessionsProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <SessionsProvider>
+          <StatusBar style="auto" />
+          <Navigator />
+        </SessionsProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

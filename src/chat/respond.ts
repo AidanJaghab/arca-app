@@ -1,9 +1,11 @@
 import { BARS, isPR, minutesLeft, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { restText, setText, targetLine } from '@/engine/format';
-import { alternatives, exerciseInText, exerciseMatch, findExercise, isBodyweight, splitSwap } from '@/engine/catalog';
+import { alternatives, EQUIPMENT_LABELS, exerciseInText, exerciseMatch, findExercise, isBodyweight, searchExercises, splitSwap } from '@/engine/catalog';
 import { parseMessage } from '@/engine/parse';
 import { lastNote, plateauFor } from '@/engine/stats';
+import { lastSession, liftSeries, loggedExercises, muscleSeries, prsSince, strengthSeries, weeklyVolume } from '@/engine/series';
+import type { ChartSpec } from '@/engine/parse';
 import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS, TEMPLATES } from '@/engine/program';
 import type { Area, DayType, Prescription, Session } from '@/engine/types';
 import { getUnit, shown, shownLoad, toLb, weightText } from '@/engine/units';
@@ -141,6 +143,55 @@ export function respond(input: string, store: Store): Response {
   }
 
   switch (intent.kind) {
+    case 'chart':
+      return only(chartReply(intent.spec, store));
+
+    case 'exercises': {
+      if (intent.mine) {
+        const logged = loggedExercises(store.readSessions());
+        if (logged.length === 0) return only(arca('Nothing logged yet. Start a workout and your exercises show up here.', { actions: DAY_ACTIONS }));
+        return only(
+          arca(`You've logged ${logged.length} exercises. Tap one for its chart.`, {
+            list: {
+              title: 'Your exercises',
+              items: logged.map((e) => ({
+                name: e.name,
+                detail: `${e.sessions} ${e.sessions === 1 ? 'workout' : 'workouts'} · last ${new Date(e.last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+                value: e.value === null ? undefined : e.unit === 'lb' ? `${shown(e.value)} ${getUnit()}` : `${e.value} reps`,
+              })),
+            },
+          }),
+        );
+      }
+      const found = searchExercises(intent.query ?? '', { muscle: intent.muscle, equipment: intent.equipment });
+      const label = [intent.equipment ? EQUIPMENT_LABELS[intent.equipment] : '', intent.muscle ?? '', intent.query ?? ''].filter(Boolean).join(' ');
+      if (found.length === 0) return only(arca(`No exercises match ${label || 'that'}.`));
+      return only(
+        arca(`${found.length} ${label} exercises${found.length > 15 ? ', top 15 shown' : ''}. Tap one to see it, or type its name during a workout to add it.`, {
+          list: {
+            title: label ? `${label.charAt(0).toUpperCase()}${label.slice(1)} exercises` : 'Exercises',
+            items: found.slice(0, 15).map((e) => ({ name: e.name, detail: `${EQUIPMENT_LABELS[e.equipment]} · ${e.muscles.join(', ')}` })),
+          },
+        }),
+      );
+    }
+
+    case 'add_prompt':
+      return only(
+        open
+          ? arca('Type the exercise name, like hack squat or cable fly, and it goes into today. Add a set too, like hack squat 180x10.')
+          : arca('Start a workout first, then type any exercise name to add it.', { actions: DAY_ACTIONS }),
+      );
+
+    case 'history': {
+      const all = store.readSessions();
+      const types = intent.dayTypes;
+      const last = types ? types.map((d) => lastSession(all, d)).filter((x): x is Session => x !== null).sort((a, b) => b.date.localeCompare(a.date))[0] : lastSession(all);
+      if (!last) return only(arca(types ? `No ${types.map((d) => SHORT_LABELS[d]).join(' or ')} workouts yet.` : 'No workouts yet.'));
+      const when = new Date(last.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      return only(arca(`Last ${SHORT_LABELS[last.dayType]}, ${when}:`, { past: { sessionId: last.id } }));
+    }
+
     case 'log': {
       if (!open) return only(noWorkout());
       const r = resolve(intent.text, open);
@@ -483,7 +534,7 @@ export function respond(input: string, store: Store): Response {
           'Switch lift: say its name, like lat pulldown',
           'Warm-up sets: w 135x5 · warmup',
           'why · plates 225 · plates 95 ez · gym Equinox · weigh 182 · my shoulder hurts · shoulder is better',
-          'rest 90 · rest 2:30 · rest auto · i have 40 min · no time limit · machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
+          'show my bench · how is my back volume · PRs this month · show my exercises · back exercises · what did I do last pull day · rest 90 · rest 2:30 · rest auto · i have 40 min · no time limit · machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
           'next · undo · done · discard',
         ].join('\n'),
       ));
@@ -500,4 +551,55 @@ export function idleNote(closed: Session): Reply {
   if (closed.exercises.length === 0) return arca(`Cleared the empty ${day} workout from earlier.`);
   const at = closed.finishedAt ? new Date(closed.finishedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
   return arca(`Your ${day} workout sat idle for 2 hours, so I closed it at ${at}, right after your last set.`, { summary: { sessionId: closed.id } });
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+export function chartReply(spec: ChartSpec, store: Store): Reply {
+  const sessions = store.readSessions();
+  switch (spec.kind) {
+    case 'lift': {
+      const series = liftSeries(sessions, spec.name);
+      if (series.points.length === 0) return arca(`No sets logged for ${spec.name} yet.`);
+      const first = series.points[0];
+      const last = series.points.at(-1) as { date: string; value: number };
+      const value = (v: number) => (series.unit === 'lb' ? `${shown(v)} ${getUnit()}` : `${v} reps`);
+      const change = series.points.length > 1 ? `, ${last.value - first.value >= 0 ? '+' : '−'}${series.unit === 'lb' ? shown(Math.abs(last.value - first.value)) : Math.abs(last.value - first.value)} since ${shortDate(first.date)}` : '';
+      const label = series.unit === 'lb' ? 'est. max' : 'best reps';
+      return arca(`${spec.name} ${label} ${value(last.value)}${change}.`, { chart: spec });
+    }
+    case 'muscle': {
+      const points = muscleSeries(sessions, spec.muscle);
+      const now = points.at(-1)?.value ?? 0;
+      const prior = points.slice(-5, -1).filter((p) => p.value > 0);
+      const avg = prior.length ? Math.round(prior.reduce((n, p) => n + p.value, 0) / prior.length) : null;
+      const name = spec.muscle.charAt(0).toUpperCase() + spec.muscle.slice(1);
+      return arca(`${name}: ${now} sets this week${avg !== null ? `, ${avg} a week lately` : ''}. Research points to 10 to 20 hard sets a week for growth.`, { chart: spec });
+    }
+    case 'prs': {
+      const prs = prsSince(sessions, spec.days);
+      const span = spec.days === 7 ? 'this week' : spec.days === 30 ? 'in the last 30 days' : spec.days === 365 ? 'this year' : 'all time';
+      if (prs.length === 0) return arca(`No PRs ${span} yet.`);
+      return arca(`${prs.length} ${prs.length === 1 ? 'PR' : 'PRs'} ${span}.`, { chart: spec });
+    }
+    case 'bodyweight': {
+      const weights = store.readSettings().bodyweights ?? [];
+      if (weights.length === 0) return arca('No weigh-ins yet. Type weigh 182 to log one.');
+      const last = weights.at(-1) as { date: string; lb: number };
+      const diff = weights.length > 1 ? `, ${last.lb - weights[0].lb >= 0 ? '+' : '−'}${shown(Math.abs(last.lb - weights[0].lb))} since ${shortDate(weights[0].date)}` : '';
+      return arca(`Bodyweight ${shown(last.lb)} ${getUnit()}${diff}.`, { chart: spec });
+    }
+    case 'strength': {
+      const points = strengthSeries(sessions);
+      if (points.length === 0) return arca('No strength score yet. It builds from your main lifts.');
+      return arca(`Strength score ${shown(points.at(-1)?.value ?? 0)}.`, { chart: spec });
+    }
+    case 'volume': {
+      const points = weeklyVolume(sessions);
+      const now = points.at(-1)?.value ?? 0;
+      const prior = points.slice(-5, -1).filter((p) => p.value > 0);
+      const avg = prior.length ? Math.round(prior.reduce((n, p) => n + p.value, 0) / prior.length) : null;
+      return arca(`${now} sets this week${avg !== null ? `, ${avg} a week on average lately` : ''}.`, { chart: spec });
+    }
+  }
 }

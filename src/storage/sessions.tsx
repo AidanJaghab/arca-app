@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 import { useAuth } from '@/auth/auth';
 import { setHaptics } from '@/components/haptics';
 import { setCustomExercises, type CustomExercise } from '@/engine/catalog';
+import type { ChartSpec } from '@/engine/parse';
 import { isIdle, lastActivity } from '@/engine/stats';
 import type { Area, DayType, Emphasis, LoggedSet, Session } from '@/engine/types';
 import { setBodyweight, setUnit, type Unit } from '@/engine/units';
@@ -19,6 +20,9 @@ export type ChatMessage = {
   text: string;
   card?: { sessionId: string };
   summary?: { sessionId: string };
+  past?: { sessionId: string };
+  chart?: ChartSpec;
+  list?: { title: string; items: { name: string; detail: string; value?: string }[] };
   actions?: ChatAction[];
 };
 

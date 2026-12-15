@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth';
 import { EquipmentPicker } from '@/components/equipment-picker';
 import { RestSetting } from '@/components/rest-setting';
 import { Button, Card, LargeTitle, Row, Segmented } from '@/components/ui';
+import { CloseButton } from '@/components/header';
 import { usePalette } from '@/components/theme';
 import { done, toCSV } from '@/engine/stats';
 import type { Area } from '@/engine/types';
@@ -37,7 +38,7 @@ export default function Profile() {
 
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <LargeTitle title="Profile" />
+      <LargeTitle title="Profile" inset={false} right={<CloseButton />} />
       <Card title="Account">
         <Row label={auth.user?.email ?? (auth.configured ? 'Signed in' : 'This phone only')} />
         <Row label="Workouts saved" value={String(done(store.sessions).length)} />

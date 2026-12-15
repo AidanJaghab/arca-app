@@ -21,13 +21,16 @@ export function Card({ children, title, action }: { children: ReactNode; title?:
   );
 }
 
-export function LargeTitle({ title, kicker }: { title: string; kicker?: string }) {
+export function LargeTitle({ title, kicker, right, inset = true }: { title: string; kicker?: string; right?: ReactNode; inset?: boolean }) {
   const c = usePalette();
   const top = useSafeAreaInsets().top;
   return (
-    <View style={{ paddingTop: top + 8, gap: 2, marginBottom: 4 }}>
-      {kicker && <Text style={[styles.kicker, { color: c.muted }]}>{kicker}</Text>}
-      <Text style={[styles.large, { color: c.text }]}>{title}</Text>
+    <View style={{ paddingTop: (inset ? top : 0) + 12, marginBottom: 4, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+      <View style={{ gap: 2, flexShrink: 1 }}>
+        {kicker && <Text style={[styles.kicker, { color: c.muted }]}>{kicker}</Text>}
+        <Text style={[styles.large, { color: c.text }]}>{title}</Text>
+      </View>
+      {right && <View style={{ marginBottom: 6 }}>{right}</View>}
     </View>
   );
 }
