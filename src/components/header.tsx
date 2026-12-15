@@ -41,11 +41,24 @@ export function HeaderActions() {
   );
 }
 
+export function closeModal() {
+  if (router.canDismiss()) router.dismiss();
+  else if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
 export function CloseButton() {
   const c = usePalette();
   return (
-    <PressableScale accessibilityLabel="Close" onPress={() => router.back()} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
-      <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={c.muted} size={14} weight="bold" />
+    <PressableScale
+      accessibilityLabel="Close"
+      accessibilityRole="button"
+      onPress={closeModal}
+      hitSlop={12}
+      style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
+      <View pointerEvents="none">
+        <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={c.muted} size={15} weight="bold" />
+      </View>
     </PressableScale>
   );
 }
