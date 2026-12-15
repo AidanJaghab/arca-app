@@ -27,10 +27,12 @@ export function liftSeries(sessions: Session[], name: string): LiftSeries {
   };
 }
 
-const weekKeys = (weeks: number, now: Date) => {
-  const current = weekStart(now).getTime();
-  return Array.from({ length: weeks }, (_, i) => current - (weeks - 1 - i) * 7 * DAY);
-};
+const weekKeys = (weeks: number, now: Date) =>
+  Array.from({ length: weeks }, (_, i) => {
+    const d = weekStart(now);
+    d.setDate(d.getDate() - (weeks - 1 - i) * 7);
+    return d.getTime();
+  });
 
 const countable = (sessions: Session[]) => sessions.filter((s) => s.status === 'completed' || s.status === 'in_progress');
 
@@ -115,22 +117,24 @@ export function lastSession(sessions: Session[], dayType?: DayType) {
   return done(sessions).find((s) => !dayType || s.dayType === dayType) ?? null;
 }
 
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
 export function consistency(sessions: Session[], weeks = 16, now = new Date()) {
-  const start = weekStart(now).getTime() - (weeks - 1) * 7 * DAY;
-  const days = new Map<number, number>();
+  const first = weekStart(now);
+  first.setDate(first.getDate() - (weeks - 1) * 7);
+  const start = first.getTime();
+  const days = new Map<string, number>();
   for (const s of done(sessions)) {
     const d = new Date(s.date);
-    d.setHours(0, 0, 0, 0);
-    const t = d.getTime();
-    if (t < start) continue;
-    days.set(t, (days.get(t) ?? 0) + s.exercises.reduce((n, e) => n + working(e.sets).length, 0));
+    if (d.getTime() < start) continue;
+    const k = dayKey(d);
+    days.set(k, (days.get(k) ?? 0) + s.exercises.reduce((n, e) => n + working(e.sets).length, 0));
   }
   return Array.from({ length: weeks }, (_, w) =>
     Array.from({ length: 7 }, (_, d) => {
-      const date = new Date(start);
-      date.setDate(date.getDate() + w * 7 + d);
-      const t = date.getTime();
-      return { date: date.toISOString(), sets: days.get(t) ?? 0, future: t > now.getTime() };
+      const date = new Date(first);
+      date.setDate(first.getDate() + w * 7 + d);
+      return { date: date.toISOString(), sets: days.get(dayKey(date)) ?? 0, future: date.getTime() > now.getTime() };
     }),
   );
 }

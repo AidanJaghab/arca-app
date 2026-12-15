@@ -76,3 +76,11 @@ describe('series', () => {
     expect(grid.flat().filter((d) => d.sets > 0)).toHaveLength(2);
   });
 });
+
+describe('consistency across daylight saving', () => {
+  test('finds workouts before the clocks changed', () => {
+    const list = [s('2026-10-20T15:00:00Z', 'Bench Press', 205), s('2026-12-07T15:00:00Z', 'Bench Press', 225)];
+    const grid = consistency(list, 18, new Date('2026-12-14T20:00:00Z'));
+    expect(grid.flat().filter((d) => d.sets > 0)).toHaveLength(2);
+  });
+});

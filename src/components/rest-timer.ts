@@ -17,8 +17,14 @@ if (native) {
   });
 }
 
+let notificationsOn = true;
+
+export const setRestNotifications = (on: boolean) => {
+  notificationsOn = on;
+};
+
 async function schedule(seconds: number, exercise: string) {
-  if (!native) return null;
+  if (!native || !notificationsOn) return null;
   try {
     const current = await Notifications.getPermissionsAsync();
     const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;

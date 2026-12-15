@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useAuth } from '@/auth/auth';
 import { setHaptics } from '@/components/haptics';
+import { setRestNotifications } from '@/components/rest-timer';
 import { setCustomExercises, type CustomExercise } from '@/engine/catalog';
 import type { ChartSpec } from '@/engine/parse';
 import { isIdle, lastActivity } from '@/engine/stats';
@@ -93,6 +94,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const ready = sessions.ready && chat.ready && settings.ready && sync.ready;
   setUnit(settings.value.units ?? 'lb');
   setHaptics(settings.value.haptics ?? true);
+  setRestNotifications(settings.value.notifications ?? true);
   setCustomExercises(settings.value.customExercises);
   setBodyweight(settings.value.bodyweights?.at(-1)?.lb);
 
