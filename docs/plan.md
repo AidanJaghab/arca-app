@@ -86,3 +86,8 @@ Needs a real app build (not Expo Go): Apple Watch, Apple Health and Health Conne
 - Subscriptions and paywall
 - Instagram share card
 - Voice mode for AirPods
+
+## Next changes (from phone testing)
+
+- Input placeholder: replace the fixed "225x5" with text that fits the moment. Use the current lift's prescribed weight and reps (like "185x8"), "weight x reps" during calibration when there is no weight yet, "bw x 10" for bodyweight lifts, and a day prompt when no workout is open.
+- "Seated t bar row" was matched to T-Bar Row. Add it as an alias of Chest Supported T-Bar Row.
