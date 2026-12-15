@@ -24,6 +24,7 @@ import Animated, {
 
 import { GREETING, idleNote, respond } from "@/chat/respond";
 import { haptic } from "@/components/haptics";
+import { TopBar } from "@/components/header";
 import {
   Celebration,
   GrowBar,
@@ -129,8 +130,9 @@ export default function Chat() {
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}
+      keyboardVerticalOffset={0}
     >
+      <TopBar />
       <FlatList
         ref={list}
         data={messages}

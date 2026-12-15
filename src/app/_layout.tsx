@@ -4,7 +4,6 @@ import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/auth/auth';
-import { HeaderActions, Wordmark } from '@/components/header';
 import { usePalette } from '@/components/theme';
 import { SessionsProvider, useStore } from '@/storage/sessions';
 
@@ -35,7 +34,7 @@ function Navigator() {
       <Stack.Protected guard={signedIn && onboarded}>
         <Stack.Screen
           name="index"
-          options={{ title: 'Arca', headerTitle: () => <Wordmark />, headerTitleAlign: 'left', headerRight: () => <HeaderActions /> }}
+          options={{ title: 'Arca', headerShown: false }}
         />
         <Stack.Screen name="stats" options={{ headerShown: false, presentation: 'modal', gestureEnabled: true }} />
         <Stack.Screen name="profile" options={{ headerShown: false, presentation: 'modal', gestureEnabled: true }} />

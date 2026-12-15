@@ -1,19 +1,22 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Text, View } from 'react-native';
+import { Image, Pressable, Text, useColorScheme, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth';
 import { useStore } from '@/storage/sessions';
 
+import { haptic } from './haptics';
 import { PressableScale } from './motion';
 import { usePalette } from './theme';
 
 export function Wordmark() {
   const c = usePalette();
+  const dark = useColorScheme() === 'dark';
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-      <View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: c.accent, transform: [{ rotate: '45deg' }] }} />
-      <Text style={{ color: c.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.6 }}>arca</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Image source={dark ? require('../../assets/images/logo-dark.png') : require('../../assets/images/logo-light.png')} style={{ width: 34, height: 19 }} resizeMode="contain" />
+      <Text style={{ color: c.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.6 }}>Arca</Text>
     </View>
   );
 }
@@ -25,18 +28,22 @@ export function initials(name?: string, email?: string | null) {
   return letters.toUpperCase() || 'A';
 }
 
-export function HeaderActions() {
+export function TopBar() {
   const c = usePalette();
   const { settings } = useStore();
   const { user } = useAuth();
+  const top = useSafeAreaInsets().top;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginRight: 4 }}>
-      <PressableScale accessibilityLabel="Stats" onPress={() => router.push('/stats')} style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
-        <SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={c.accent} size={18} />
-      </PressableScale>
-      <PressableScale accessibilityLabel="Profile" onPress={() => router.push('/profile')} style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent }}>
-        <Text style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
-      </PressableScale>
+    <View style={{ paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.bg }}>
+      <Pressable accessibilityLabel="Stats" accessibilityRole="button" onPress={() => { haptic.tap(); router.push('/stats'); }} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+        <View pointerEvents="none">
+          <SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={c.accent} size={22} />
+        </View>
+      </Pressable>
+      <Wordmark />
+      <Pressable accessibilityLabel="Profile" accessibilityRole="button" onPress={() => { haptic.tap(); router.push('/profile'); }} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, opacity: pressed ? 0.6 : 1 })}>
+        <Text pointerEvents="none" style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
+      </Pressable>
     </View>
   );
 }
