@@ -360,3 +360,14 @@ const styles = StyleSheet.create({
   injury: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   version: { textAlign: 'center', fontSize: 13 },
 });
+
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return (
+    <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 80, gap: 12 }}>
+      <Text style={{ fontSize: 20, fontWeight: '700', color: '#FF3B30' }}>Profile failed to load</Text>
+      <Text selectable style={{ fontSize: 14, color: '#888' }}>{String(error?.message ?? error)}</Text>
+      <Text selectable style={{ fontSize: 11, color: '#888' }}>{error?.stack?.split('\n').slice(0, 8).join('\n')}</Text>
+      <Pressable onPress={retry}><Text style={{ color: '#0A84FF', fontSize: 17 }}>Try again</Text></Pressable>
+    </ScrollView>
+  );
+}

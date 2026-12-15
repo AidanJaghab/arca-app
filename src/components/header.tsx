@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Image, Pressable, Text, useColorScheme, View } from 'react-native';
+import { Alert, Image, Pressable, Text, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth';
@@ -28,6 +28,15 @@ export function initials(name?: string, email?: string | null) {
   return letters.toUpperCase() || 'A';
 }
 
+function go(path: '/stats' | '/profile') {
+  try {
+    router.push(path);
+  } catch (e) {
+    Alert.alert('Could not open', String(e));
+  }
+  haptic.tap();
+}
+
 export function TopBar() {
   const c = usePalette();
   const { settings } = useStore();
@@ -35,13 +44,13 @@ export function TopBar() {
   const top = useSafeAreaInsets().top;
   return (
     <View style={{ paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.bg }}>
-      <Pressable accessibilityLabel="Stats" accessibilityRole="button" onPress={() => { haptic.tap(); router.push('/stats'); }} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+      <Pressable accessibilityLabel="Stats" accessibilityRole="button" onPress={() => go('/stats')} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
         <View pointerEvents="none">
           <SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={c.accent} size={22} />
         </View>
       </Pressable>
       <Wordmark />
-      <Pressable accessibilityLabel="Profile" accessibilityRole="button" onPress={() => { haptic.tap(); router.push('/profile'); }} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, opacity: pressed ? 0.6 : 1 })}>
+      <Pressable accessibilityLabel="Profile" accessibilityRole="button" onPress={() => go('/profile')} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, opacity: pressed ? 0.6 : 1 })}>
         <Text pointerEvents="none" style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
       </Pressable>
     </View>

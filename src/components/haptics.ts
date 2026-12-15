@@ -9,7 +9,9 @@ export const setHaptics = (on: boolean) => {
 
 const run = (fn: () => Promise<void>) => {
   if (!enabled || Platform.OS === 'web') return;
-  fn().catch(() => undefined);
+  try {
+    fn().catch(() => undefined);
+  } catch {}
 };
 
 export const haptic = {
