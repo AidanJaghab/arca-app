@@ -70,7 +70,7 @@ export function TopBar() {
         </View>
       </Pressable>
       <Wordmark />
-      <Tappable label="Profile" onTap={() => go('/profile')} style={{ paddingLeft: 28, paddingVertical: 8, marginVertical: -8 }}>
+      <Tappable label="Profile" onTap={() => go('/profile')} style={{ paddingLeft: 64, paddingVertical: 14, marginVertical: -14 }}>
         <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent }}>
           <Text style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
         </View>
