@@ -67,21 +67,24 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="progress"
         options={{
-          title: 'Progress',
-          tabBarIcon: icon({ ios: 'chart.line.uptrend.xyaxis', android: 'trending_up', web: 'trending_up' }),
+          title: 'Summary',
+          headerShown: false,
+          tabBarIcon: icon({ ios: 'circle.circle.fill', android: 'donut_large', web: 'donut_large' }),
         }}
       />
       <Tabs.Screen
         name="library"
         options={{
           title: 'Exercises',
-          tabBarIcon: icon({ ios: 'book.fill', android: 'menu_book', web: 'menu_book' }),
+          headerShown: false,
+          tabBarIcon: icon({ ios: 'dumbbell.fill', android: 'fitness_center', web: 'fitness_center' }),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
+          headerShown: false,
           tabBarIcon: icon({ ios: 'person.crop.circle.fill', android: 'person', web: 'person' }),
         }}
       />

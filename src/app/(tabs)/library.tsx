@@ -4,6 +4,7 @@ import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-n
 
 import { PressableScale } from '@/components/motion';
 import { usePalette } from '@/components/theme';
+import { LargeTitle } from '@/components/ui';
 import { CATALOG, EQUIPMENT_LABELS, searchExercises, type Equipment } from '@/engine/catalog';
 import { MUSCLES } from '@/engine/stats';
 import type { Muscle } from '@/engine/types';
@@ -17,7 +18,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   return (
     <PressableScale
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: on ? c.accent : c.card, borderColor: on ? c.accent : c.border }]}>
+      style={[styles.chip, { backgroundColor: on ? c.accent : c.card }]}>
       <Text style={{ color: on ? c.accentText : c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
     </PressableScale>
   );
@@ -44,12 +45,14 @@ export default function Library() {
     <FlatList
       data={sorted}
       keyExtractor={(e) => e.name}
+      style={{ backgroundColor: c.bg }}
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       initialNumToRender={20}
       ListHeaderComponent={
         <View style={{ gap: 10, marginBottom: 6 }}>
+          <LargeTitle title="Exercises" />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -57,7 +60,7 @@ export default function Library() {
             placeholderTextColor={c.muted}
             autoCorrect={false}
             clearButtonMode="while-editing"
-            style={[styles.search, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
+            style={[styles.search, { color: c.text, backgroundColor: c.card }]}
           />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
             <Chip label="Logged" on={mine} onPress={() => setMine(!mine)} />
@@ -80,7 +83,7 @@ export default function Library() {
         <PressableScale
           scaleTo={0.98}
           onPress={() => router.push({ pathname: '/lift/[name]', params: { name: item.name } })}
-          style={[styles.row, { backgroundColor: c.card, borderColor: c.border }]}>
+          style={[styles.row, { backgroundColor: c.card }]}>
           <View style={{ flexShrink: 1, gap: 2 }}>
             <Text style={[styles.name, { color: c.text }]}>{item.name}</Text>
             <Text style={{ color: c.muted }}>
@@ -95,11 +98,11 @@ export default function Library() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 8, paddingBottom: 40 },
-  search: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
+  page: { paddingHorizontal: 16, gap: 8, paddingBottom: 40 },
+  search: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
   chips: { gap: 8, paddingRight: 16 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  row: { borderWidth: 1, borderRadius: 14, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  row: { borderRadius: 14, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   name: { fontSize: 16, fontWeight: '600' },
   tag: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
 });

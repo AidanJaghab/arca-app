@@ -22,7 +22,7 @@ import { usePalette } from '@/components/theme';
 import { WorkoutCard } from '@/components/workout-card';
 import { lbText, planSession } from '@/engine/coach';
 import { currentPrescription, setsLogged, targetSets } from '@/engine/flow';
-import { setText } from '@/engine/format';
+import { placeholderFor, setText } from '@/engine/format';
 import { lastTime, sessionSummary } from '@/engine/stats';
 import { useStore, type ChatMessage } from '@/storage/sessions';
 
@@ -108,7 +108,7 @@ export default function Chat() {
               entering={fresh ? (mine ? FadeInUp.duration(220) : FadeInDown.duration(320)) : undefined}
               style={[styles.message, mine ? styles.mine : styles.theirs]}>
               {item.text !== '' && (
-                <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
+                <View style={[styles.bubble, mine ? { backgroundColor: c.accent } : { backgroundColor: c.card }]}>
                   <Text style={[styles.text, { color: mine ? c.accentText : c.text }]}>{item.text}</Text>
                 </View>
               )}
@@ -120,7 +120,7 @@ export default function Chat() {
                     <Animated.View key={a.label} entering={FadeIn.delay(fresh ? 150 + i * 60 : 0).duration(250)}>
                       <PressableScale
                         onPress={() => send(a.send)}
-                        style={[styles.action, { borderColor: c.accent, backgroundColor: c.bg }]}>
+                        style={[styles.action, { backgroundColor: c.chip }]}>
                         <Text style={{ color: c.accent, fontWeight: '600' }}>{a.label}</Text>
                       </PressableScale>
                     </Animated.View>
@@ -167,7 +167,7 @@ export default function Chat() {
       )}
 
       {!timer.active && open && current && (
-        <View style={[styles.now, { backgroundColor: c.chip, borderColor: c.border }]}>
+        <View style={[styles.now, { backgroundColor: c.card, borderColor: c.border }]}>
           <Text style={{ color: c.accent, fontWeight: '700' }} numberOfLines={1}>
             {current.anchor.name} · set {Math.min(setsLogged(open, current.anchor.name) + 1, targetSets(current))}/{targetSets(current)}
             {current.loadLb !== null ? ` · ${lbText(current.loadLb)}` : ''}
@@ -187,10 +187,10 @@ export default function Chat() {
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={() => send(draft)}
-          placeholder={open ? '225x5' : 'Push, legs, what’s today?'}
+          placeholder={open ? (current ? placeholderFor(current) : 'done') : placeholderFor(null)}
           placeholderTextColor={c.muted}
           returnKeyType="send"
-          style={[styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.border }]}
+          style={[styles.input, { color: c.text, backgroundColor: c.card }]}
         />
         <PressableScale
           onPress={() => send(draft)}
@@ -211,15 +211,15 @@ const styles = StyleSheet.create({
   message: { gap: 8, maxWidth: '100%' },
   mine: { alignItems: 'flex-end' },
   theirs: { alignItems: 'flex-start' },
-  bubble: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%' },
+  bubble: { borderRadius: 20, paddingHorizontal: 15, paddingVertical: 10, maxWidth: '86%' },
   text: { fontSize: 16, lineHeight: 22 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  action: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  action: { borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9 },
   now: { borderTopWidth: 1, paddingHorizontal: 16, paddingVertical: 8 },
   restWrap: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 8 },
   rest: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   restButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)' },
   inputBar: { flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16 },
+  input: { flex: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16 },
   send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

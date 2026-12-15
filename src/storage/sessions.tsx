@@ -26,6 +26,7 @@ export type Settings = {
   units?: Unit;
   daysPerWeek?: number;
   restScale?: number;
+  restSeconds?: number;
   onboarded?: boolean;
   bodyweights?: { date: string; lb: number }[];
   gymEquipment?: Record<string, string[]>;

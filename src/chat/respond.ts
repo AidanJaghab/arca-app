@@ -1,6 +1,6 @@
 import { BARS, isPR, minutesLeft, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
-import { setText, targetLine } from '@/engine/format';
+import { restText, setText, targetLine } from '@/engine/format';
 import { alternatives, exerciseInText, findExercise, splitSwap } from '@/engine/catalog';
 import { parseMessage } from '@/engine/parse';
 import { lastNote, plateauFor } from '@/engine/stats';
@@ -130,7 +130,7 @@ export function respond(input: string, store: Store): Response {
       const target = targetSets(current);
       const logged = `${current.anchor.name} ${setText(set)} (${count}/${target})${pr}`;
       const rest = {
-        seconds: Math.round(restSeconds(current) * (store.readSettings().restScale ?? 1)),
+        seconds: store.readSettings().restSeconds ?? Math.round(restSeconds(current) * (store.readSettings().restScale ?? 1)),
         exercise: current.anchor.name,
       };
 
@@ -358,6 +358,13 @@ export function respond(input: string, store: Store): Response {
       return only(prompt(next, refreshed, `Swapped ${name} for ${target.name}.${fresh ? ' No history on it yet, so start with a calibration set.' : ''}\n`));
     }
 
+    case 'rest': {
+      store.updateSettings({ restSeconds: intent.seconds ?? undefined });
+      return only(
+        arca(intent.seconds ? `Rest timer set to ${restText(intent.seconds)} for every set. Say "rest auto" to go back to timing by lift.` : 'Rest timer back to auto: longer after heavy main lifts, shorter after isolation.'),
+      );
+    }
+
     case 'timebox': {
       if (!open) {
         store.setTimebox(null, intent.minutes ?? undefined);
@@ -407,7 +414,7 @@ export function respond(input: string, store: Store): Response {
           'Switch lift: say its name, like lat pulldown',
           'Warm-up sets: w 135x5 · warmup',
           'why · plates 225 · plates 95 ez · gym Equinox · weigh 182 · my shoulder hurts · shoulder is better',
-          'i have 40 min · no time limit · machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
+          'rest 90 · rest 2:30 · rest auto · i have 40 min · no time limit · machine taken · reopen · swap · swap to leg press · add any exercise by name, like hack squat',
           'next · undo · done · discard',
         ].join('\n'),
       ));

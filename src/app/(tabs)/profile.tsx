@@ -4,7 +4,8 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View 
 
 import { useAuth } from '@/auth/auth';
 import { EquipmentPicker } from '@/components/equipment-picker';
-import { Button, Card, Row, Segmented } from '@/components/ui';
+import { RestSetting } from '@/components/rest-setting';
+import { Button, Card, LargeTitle, Row, Segmented } from '@/components/ui';
 import { usePalette } from '@/components/theme';
 import { done, toCSV } from '@/engine/stats';
 import type { Area } from '@/engine/types';
@@ -35,7 +36,8 @@ export default function Profile() {
   const exportData = () => Share.share({ title: 'Arca workouts.csv', message: toCSV(store.sessions) });
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <LargeTitle title="Profile" />
       <Card title="Account">
         <Row label={auth.user?.email ?? (auth.configured ? 'Signed in' : 'This phone only')} />
         <Row label="Workouts saved" value={String(done(store.sessions).length)} />
@@ -64,15 +66,7 @@ export default function Profile() {
           onChange={(daysPerWeek) => store.updateSettings({ daysPerWeek })}
         />
         <Text style={[styles.label, { color: c.muted }]}>Rest timer</Text>
-        <Segmented
-          options={[
-            { label: 'Shorter', value: 0.75 },
-            { label: 'Standard', value: 1 },
-            { label: 'Longer', value: 1.25 },
-          ]}
-          value={settings.restScale ?? 1}
-          onChange={(restScale) => store.updateSettings({ restScale })}
-        />
+        <RestSetting />
         <Text style={[styles.label, { color: c.muted }]}>Haptics</Text>
         <Segmented
           options={[
@@ -138,7 +132,7 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 14, paddingBottom: 40 },
+  page: { paddingHorizontal: 16, gap: 22, paddingBottom: 48 },
   label: { fontSize: 13, fontWeight: '600', marginTop: 4 },
   input: { height: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, fontSize: 16 },
   injury: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },

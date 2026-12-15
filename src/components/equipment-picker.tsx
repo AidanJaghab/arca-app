@@ -33,7 +33,7 @@ export function EquipmentPicker() {
             <PressableScale
               key={p.label}
               onPress={() => set(p.equipment)}
-              style={[styles.preset, { backgroundColor: on ? c.accent : c.bg, borderColor: on ? c.accent : c.border }]}>
+              style={[styles.preset, { backgroundColor: on ? c.accent : c.bg }]}>
               <Text style={{ color: on ? c.accentText : c.text, fontWeight: '700' }}>{p.label}</Text>
             </PressableScale>
           );
@@ -46,7 +46,7 @@ export function EquipmentPicker() {
             <PressableScale
               key={e}
               onPress={() => toggle(e)}
-              style={[styles.toggle, { backgroundColor: on ? c.chip : c.bg, borderColor: on ? c.accent : c.border }]}>
+              style={[styles.toggle, { backgroundColor: on ? c.chip : c.bg }]}>
               <Text style={{ color: on ? c.accent : c.muted, fontWeight: '600' }}>
                 {on ? '✓ ' : ''}
                 {EQUIPMENT_LABELS[e]}
@@ -64,6 +64,6 @@ export function EquipmentPicker() {
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  preset: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  toggle: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  preset: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  toggle: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
 });

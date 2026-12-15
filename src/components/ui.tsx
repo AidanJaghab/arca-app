@@ -1,20 +1,33 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { GrowBar, PressableScale } from './motion';
 import { lift, usePalette } from './theme';
 
 export function Card({ children, title, action }: { children: ReactNode; title?: string; action?: ReactNode }) {
   const c = usePalette();
   return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, lift(c)]}>
+    <View style={{ gap: 8 }}>
       {(title || action) && (
         <View style={styles.cardHeader}>
           {title && <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>}
           {action}
         </View>
       )}
-      {children}
+      <View style={[styles.card, { backgroundColor: c.card }, lift(c)]}>{children}</View>
+    </View>
+  );
+}
+
+export function LargeTitle({ title, kicker }: { title: string; kicker?: string }) {
+  const c = usePalette();
+  const top = useSafeAreaInsets().top;
+  return (
+    <View style={{ paddingTop: top + 8, gap: 2, marginBottom: 4 }}>
+      {kicker && <Text style={[styles.kicker, { color: c.muted }]}>{kicker}</Text>}
+      <Text style={[styles.large, { color: c.text }]}>{title}</Text>
     </View>
   );
 }
@@ -54,15 +67,15 @@ export function Segmented<T extends string | number>({
 }) {
   const c = usePalette();
   return (
-    <View style={[styles.segmented, { backgroundColor: c.bg, borderColor: c.border }]}>
+    <View style={[styles.segmented, { backgroundColor: c.segTrack }]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable
             key={String(o.value)}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, on && { backgroundColor: c.accent }]}>
-            <Text style={{ color: on ? c.accentText : c.text, fontWeight: '600' }}>{o.label}</Text>
+            style={[styles.segment, on && { backgroundColor: c.segOn, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 }]}>
+            <Text style={{ color: c.text, fontWeight: on ? '700' : '500' }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -79,20 +92,22 @@ export function Button({ label, onPress, kind = 'primary', disabled }: { label: 
       onPress={onPress}
       disabled={disabled}
       scaleTo={0.97}
-      style={[styles.button, { backgroundColor: bg, borderColor: c.border, opacity: disabled ? 0.4 : 1 }]}>
+      style={[styles.button, { backgroundColor: kind === 'primary' ? bg : c.bg, opacity: disabled ? 0.4 : 1 }]}>
       <Text style={{ color: fg, fontWeight: '700', fontSize: 16 }}>{label}</Text>
     </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 12 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
+  card: { borderRadius: 16, padding: 16, gap: 12 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
+  cardTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
+  kicker: { fontSize: 13, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' },
+  large: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
   stat: { flex: 1, gap: 2 },
-  statValue: { fontSize: 26, fontWeight: '800' },
+  statValue: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 3, gap: 3 },
-  segment: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 8 },
-  button: { height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  segmented: { flexDirection: 'row', borderRadius: 10, padding: 2, gap: 2 },
+  segment: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 8 },
+  button: { height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

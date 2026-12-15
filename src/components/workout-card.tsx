@@ -8,6 +8,8 @@ import { setText, targetLine } from '@/engine/format';
 import { DAY_LABELS, EMPHASIS_LABELS } from '@/engine/program';
 import type { Area, Session } from '@/engine/types';
 
+import { useStore } from '@/storage/sessions';
+
 import { clock } from './rest-timer';
 import { GrowBar } from './motion';
 import { lift, usePalette } from './theme';
@@ -44,10 +46,11 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
   const plan = planSession(session, sessions, session.status === 'in_progress' ? injuries : []);
   const live = session.status === 'in_progress';
   const current = live ? currentPrescription(plan, session) : null;
+  const restOverride = useStore().settings.restSeconds;
   const progress = sessionProgress(plan, session);
 
   return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }, lift(c)]}>
+    <View style={[styles.card, { backgroundColor: c.card }, lift(c)]}>
       <View style={styles.header}>
         <View style={{ flexShrink: 1 }}>
           <Text style={[styles.title, { color: c.text }]}>{DAY_LABELS[session.dayType]}</Text>
@@ -68,7 +71,7 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
       )}
       {live && (
         <View style={styles.meta}>
-          <Finish minutes={minutesLeft(plan, session)} color={c.muted} />
+          <Finish minutes={minutesLeft(plan, session, restOverride)} color={c.muted} />
           {session.timebox && (
             <Text style={[styles.box, { backgroundColor: c.chip, color: c.accent }]}>{session.timebox.minutes} min plan</Text>
           )}
@@ -111,7 +114,7 @@ export function WorkoutCard({ session, sessions, injuries }: { session: Session;
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 6, alignSelf: 'stretch' },
+  card: { borderRadius: 18, padding: 16, gap: 6, alignSelf: 'stretch' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
   chip: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
