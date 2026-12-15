@@ -15,6 +15,7 @@ export type Intent =
   | { kind: 'why' }
   | { kind: 'plates'; total: number; bar?: number; barName?: 'ez' | 'trap' | 'womens' | 'smith' }
   | { kind: 'reopen' }
+  | { kind: 'rest'; seconds: number | null }
   | { kind: 'timebox'; minutes: number | null }
   | { kind: 'swap'; rest: string }
   | { kind: 'injury'; area: Area }
@@ -142,6 +143,16 @@ export function parseMessage(input: string): Intent {
 
   if (/^why\b/.test(t) || has(t, ['why this weight', 'where does', 'how did you get'])) return { kind: 'why' };
 
+  if (/^(?:set )?rest(?: timer)?(?: to)? (?:auto|automatic|default)$/.test(t)) return { kind: 'rest', seconds: null };
+  const restCmd = t.match(/^(?:set )?rest(?: timer)?(?: to)? (\d{1,2}):(\d{2})$/) ?? t.match(/^(?:set )?rest(?: timer)?(?: to)? (\d{1,3})\s*(s|sec|secs|seconds|m|min|mins|minutes)?$/);
+  if (restCmd) {
+    const seconds = restCmd[2] && /^\d/.test(restCmd[2])
+      ? Number(restCmd[1]) * 60 + Number(restCmd[2])
+      : restCmd[2]?.startsWith('m') || (!restCmd[2] && Number(restCmd[1]) <= 10)
+        ? Number(restCmd[1]) * 60
+        : Number(restCmd[1]);
+    return { kind: 'rest', seconds: Math.max(15, Math.min(600, seconds)) };
+  }
   if (/\b(no time limit|take my time|all the time|no rush)\b/.test(t)) return { kind: 'timebox', minutes: null };
   const box =
     t.match(/\b(?:i (?:only )?(?:have|got)|only|just|got|done in|out in|leave in|short on time,?)\s*(?:about |like |around )?(\d{1,3})\s*(?:min|mins|minutes)\b/) ??

@@ -200,11 +200,12 @@ export function setSeconds(p: Prescription) {
 const doneSets = (session: Session, name: string) => working(session.exercises.find((e) => e.name === name)?.sets ?? []).length;
 const plannedSets = (p: Prescription) => (p.topSet ? p.sets + 1 : p.sets);
 
-export function minutesLeft(plan: Prescription[], session: Session) {
+export function minutesLeft(plan: Prescription[], session: Session, restOverride?: number) {
   let seconds = 0;
   for (const p of plan) {
     if (p.skipped || p.cut) continue;
-    seconds += Math.max(0, plannedSets(p) - doneSets(session, p.anchor.name)) * setSeconds(p);
+    const each = restOverride ? restOverride + WORK_SECONDS : setSeconds(p);
+    seconds += Math.max(0, plannedSets(p) - doneSets(session, p.anchor.name)) * each;
   }
   return Math.round(seconds / 60);
 }

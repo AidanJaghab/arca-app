@@ -223,7 +223,7 @@ Pendlay Row|bb|horizontal_pull|bk|b|c|pendlay
 Yates Row|bb|horizontal_pull|bk bi|b|c|underhand barbell row
 Seal Row|bb|horizontal_pull|bk|s|c|
 T-Bar Row|lm|horizontal_pull|bk|b|c|t bar row;landmine row
-Chest Supported T-Bar Row|pl|horizontal_pull|bk|e|c|chest supported t bar
+Chest Supported T-Bar Row|pl|horizontal_pull|bk|e|c|chest supported t bar;seated t bar row;seated t-bar row;t bar row machine
 Chest Supported Row|mc|horizontal_pull|bk|e|c|chest supported machine row
 Seated Machine Row|mc|horizontal_pull|bk bi|e|c|machine row;seated row machine
 Plate Loaded Row|pl|horizontal_pull|bk|e|c|hammer strength row;iso lateral row
