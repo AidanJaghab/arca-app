@@ -63,7 +63,7 @@ export function TopBar() {
   const { user } = useAuth();
   const top = useSafeAreaInsets().top;
   return (
-    <View style={{ paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.bg }}>
+    <View style={{ paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.bg }}>
       <Pressable accessibilityLabel="Stats" accessibilityRole="button" onPress={() => go('/stats')} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
         <View pointerEvents="none">
           <SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={c.accent} size={22} />
@@ -88,7 +88,7 @@ export function closeModal() {
 export function CloseButton() {
   const c = usePalette();
   return (
-    <Tappable label="Close" onTap={closeModal} style={{ paddingLeft: 24, paddingBottom: 12, paddingTop: 4 }}>
+    <Tappable label="Close" onTap={closeModal} style={{ paddingLeft: 24, marginRight: 20, paddingBottom: 12, paddingTop: 4 }}>
       <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
         <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={c.muted} size={15} weight="bold" />
       </View>
