@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Alert, Image, Pressable, Text, useColorScheme, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Alert, Image, Pressable, type StyleProp, type ViewStyle, Text, useColorScheme, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth';
 import { useStore } from '@/storage/sessions';
 
 import { haptic } from './haptics';
-import { PressableScale } from './motion';
 import { usePalette } from './theme';
 
 export function Wordmark() {
@@ -37,6 +38,25 @@ function go(path: '/stats' | '/profile') {
   haptic.tap();
 }
 
+function Tappable({ label, onTap, style, children }: { label: string; onTap: () => void; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const [down, setDown] = useState(false);
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .maxDuration(1500)
+    .onBegin(() => setDown(true))
+    .onFinalize(() => setDown(false))
+    .onEnd((_e, ok) => {
+      if (ok) onTap();
+    });
+  return (
+    <GestureDetector gesture={tap}>
+      <View accessible accessibilityRole="button" accessibilityLabel={label} style={[style, { opacity: down ? 0.5 : 1 }]}>
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
+
 export function TopBar() {
   const c = usePalette();
   const { settings } = useStore();
@@ -50,9 +70,11 @@ export function TopBar() {
         </View>
       </Pressable>
       <Wordmark />
-      <Pressable accessibilityLabel="Profile" accessibilityRole="button" onPress={() => go('/profile')} hitSlop={14} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent, opacity: pressed ? 0.6 : 1 })}>
-        <Text pointerEvents="none" style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
-      </Pressable>
+      <Tappable label="Profile" onTap={() => go('/profile')} style={{ paddingLeft: 28, paddingVertical: 8, marginVertical: -8 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent }}>
+          <Text style={{ color: c.accentText, fontWeight: '700', fontSize: 14 }}>{initials(settings.name, user?.email)}</Text>
+        </View>
+      </Tappable>
     </View>
   );
 }
@@ -66,15 +88,10 @@ export function closeModal() {
 export function CloseButton() {
   const c = usePalette();
   return (
-    <PressableScale
-      accessibilityLabel="Close"
-      accessibilityRole="button"
-      onPress={closeModal}
-      hitSlop={12}
-      style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
-      <View pointerEvents="none">
+    <Tappable label="Close" onTap={closeModal} style={{ paddingLeft: 24, paddingBottom: 12, paddingTop: 4 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
         <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={c.muted} size={15} weight="bold" />
       </View>
-    </PressableScale>
+    </Tappable>
   );
 }
