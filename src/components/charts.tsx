@@ -134,7 +134,7 @@ export function LineChart({
         <>
           {grid.map((g, i) => (
             <View key={i} style={[styles.grid, { top: y(g), width: plotW, borderColor: c.border }]}>
-              <Text style={[styles.gridLabel, { color: c.muted, left: plotW + 6 }]}>{format(g)}</Text>
+              <Text style={[styles.gridLabel, { color: c.muted, left: plotW + 6 }]}>{format(Math.round(g))}</Text>
             </View>
           ))}
           {band && (
@@ -266,10 +266,10 @@ export function BarChart({
           );
         })}
       </View>
-      {labels && (
-        <View style={{ flexDirection: 'row', gap, marginTop: 6 }}>
-          {labels.map((l, i) => (
-            <Text key={i} style={{ flex: 1, textAlign: 'center', color: c.muted, fontSize: 11 }} numberOfLines={1}>
+      {labels && labels.length > 0 && (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+          {[labels[0], labels[Math.floor(labels.length / 2)], labels.at(-1)].map((l, i) => (
+            <Text key={i} style={{ color: c.muted, fontSize: 11, fontVariant: ['tabular-nums'] }}>
               {l}
             </Text>
           ))}
