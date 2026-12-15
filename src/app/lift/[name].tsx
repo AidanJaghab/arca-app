@@ -11,7 +11,6 @@ import { usePalette } from '@/components/theme';
 import { alternatives, EQUIPMENT_LABELS, findExercise } from '@/engine/catalog';
 import { planSession } from '@/engine/coach';
 import { setText } from '@/engine/format';
-import { LIBRARY } from '@/engine/library';
 import { DAY_LABELS } from '@/engine/program';
 import { liftSeries, type Point } from '@/engine/series';
 import { liftHistory, plateauFor } from '@/engine/stats';
@@ -146,20 +145,6 @@ export default function Lift() {
         </View>
       )}
 
-      {LIBRARY[name] && (
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.section, { color: c.text }]}>Form</Text>
-          <View style={[styles.card, { backgroundColor: c.card }]}>
-            {LIBRARY[name].cues.map((cue, i) => (
-              <View key={cue} style={styles.row}>
-                <Text style={[styles.cueNumber, { color: c.accent, backgroundColor: c.chip }]}>{i + 1}</Text>
-                <Text style={{ color: c.text, flex: 1, fontSize: 15 }}>{cue}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
-
       {swaps.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={[styles.section, { color: c.text }]}>Swaps</Text>
@@ -199,5 +184,4 @@ const styles = StyleSheet.create({
   icon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   section: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4, marginLeft: 4 },
   listRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, gap: 12 },
-  cueNumber: { width: 24, height: 24, borderRadius: 12, textAlign: 'center', lineHeight: 24, fontWeight: '800', overflow: 'hidden', fontSize: 13 },
 });
