@@ -7,17 +7,19 @@ import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { BarChart, Heatmap, LineChart } from '@/components/charts';
 import { CloseButton } from '@/components/header';
 import { CountUp, PressableScale } from '@/components/motion';
-import { Rings } from '@/components/rings';
+import { MuscleMap } from '@/components/muscle-map';
 import { usePalette, type Palette } from '@/components/theme';
+import { TrainingPathChart } from '@/components/training-path';
 import { LargeTitle, Segmented } from '@/components/ui';
-import { awards, rings, type Award } from '@/engine/awards';
+import { awards, longestStreak, type Award } from '@/engine/awards';
 import { setText } from '@/engine/format';
-import { bodyweightSeries, consistency, liftSeries, loggedExercises, prsSince, strengthSeries, weeklyVolume, type Point } from '@/engine/series';
-import { done, insights, MUSCLES, weeklyMuscleSets, WEEKLY_SET_TARGET } from '@/engine/stats';
+import { muscleBreakdown, muscleHeadline, muscleName, pathHeadline, trainedMuscles, trainingPath, type TrainingPath } from '@/engine/path';
+import { bodyweightSeries, consistency, headlineLift, liftSeries, loggedExercises, prsSince, strengthSeries, weeklyVolume, type Point } from '@/engine/series';
+import { done, insights, weeklyMuscleSets, weekStreak, WEEKLY_SET_TARGET } from '@/engine/stats';
+import type { Muscle } from '@/engine/types';
 import { getUnit, shown } from '@/engine/units';
 import { useStore } from '@/storage/sessions';
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const short = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const kicker = () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 const weekLabel = (iso: string) => {
@@ -81,6 +83,24 @@ function Medal({ award, c, delay }: { award: Award; c: Palette; delay: number })
   );
 }
 
+function PathCard({ path }: { path: TrainingPath }) {
+  const c = usePalette();
+  const head = pathHeadline(path);
+  return (
+    <Animated.View entering={FadeInDown.duration(400)} style={[styles.card, { backgroundColor: c.card }]}>
+      <View style={{ gap: 4 }}>
+        <Text style={[styles.label, { color: c.muted }]}>TRAINING PATH</Text>
+        <Text style={[styles.pathTitle, { color: c.text }]}>{head.title}</Text>
+        <Text style={{ color: c.muted, fontSize: 15 }}>{head.detail}</Text>
+      </View>
+      <TrainingPathChart path={path} />
+      <Text style={{ color: c.muted, fontSize: 12 }}>
+        {path.ready ? `Shaded band is your usual pace from your last ${path.weeksUsed} training weeks, give or take 20%.` : 'Your line is this week so far. The band needs two weeks of history.'}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const delta = (points: Point[], fmt: (v: number) => string) => {
   const first = points.find((p) => p.value > 0);
   const last = points.at(-1);
@@ -110,6 +130,14 @@ export default function Stats() {
   const [lift, setLift] = useState<string | null>(null);
   const target = settings.daysPerWeek ?? 4;
   const finished = done(sessions);
+  const path = trainingPath(sessions);
+  const [picked, setPicked] = useState<Muscle | null>(null);
+  const muscles = weeklyMuscleSets(sessions);
+  const trained = trainedMuscles(sessions);
+  const breakdown = picked ? muscleBreakdown(sessions, picked) : [];
+  const lead = headlineLift(sessions);
+  const streak = weekStreak(sessions);
+  const best = Math.max(streak, longestStreak(sessions));
 
   const jump = (key: string) => (y: number) => {
     if (focus === key && focusY === null) setFocusY(y);
@@ -119,16 +147,11 @@ export default function Stats() {
     return (
       <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page}>
         <LargeTitle title="Stats" kicker={kicker()} right={<CloseButton />} />
-        <View style={[styles.card, { backgroundColor: c.card, alignItems: 'center', paddingVertical: 28 }]}>
-          <Rings rings={[0, 0, 0].map((_, i) => ({ fraction: 0, color: [c.ring1, c.ring2, c.ring3][i], track: c.ringTrack }))} size={120} stroke={14} />
-          <Text style={[styles.sectionTitle, { color: c.text, marginTop: 8 }]}>Charts start after one workout</Text>
-          <Text style={{ color: c.muted, textAlign: 'center' }}>Everything you log in the chat shows up here.</Text>
-        </View>
+        <PathCard path={path} />
       </ScrollView>
     );
   }
 
-  const r = rings(sessions, target);
   const volume = weeklyVolume(sessions, range);
   const volumeAvg = (() => {
     const prior = volume.slice(0, -1).filter((p) => p.value > 0);
@@ -143,7 +166,6 @@ export default function Stats() {
   const liftFmt = (v: number) => (ls?.unit === 'lb' ? `${shown(v)}` : `${v}`);
   const weights = bodyweightSeries(settings.bodyweights);
   const weightNow = scrubWeight ?? weights.at(-1);
-  const muscles = weeklyMuscleSets(sessions);
   const grid = consistency(sessions, 18);
   const notes = insights(sessions);
   const prs = prsSince(sessions, 30);
@@ -153,33 +175,57 @@ export default function Stats() {
     <ScrollView ref={scroll} style={{ backgroundColor: c.bg }} contentContainerStyle={styles.page}>
       <LargeTitle title="Stats" kicker={kicker()} right={<CloseButton />} />
 
-      <Section title="This Week">
-        <View style={styles.activity}>
-          <Rings
-            rings={[
-              { fraction: r.workouts.value / r.workouts.goal, color: c.ring1, track: c.ringTrack },
-              { fraction: r.muscles.value / r.muscles.goal, color: c.ring2, track: c.ringTrack },
-              { fraction: r.sets.value / r.sets.goal, color: c.ring3, track: c.ringTrack },
-            ]}
-            size={126}
-            stroke={15}
-          />
-          <View style={{ gap: 10, flex: 1 }}>
-            {[
-              { label: 'Workouts', v: r.workouts.value, g: r.workouts.goal, color: c.ring1 },
-              { label: 'Muscles on target', v: r.muscles.value, g: r.muscles.goal, color: c.ring2 },
-              { label: 'Sets', v: r.sets.value, g: r.sets.goal, color: c.ring3 },
-            ].map((m) => (
-              <View key={m.label}>
-                <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>{m.label}</Text>
-                <Text style={[styles.metric, { color: m.color }]}>
-                  <CountUp value={m.v} />/{m.g}
-                </Text>
-              </View>
+      <PathCard path={path} />
+
+      <View style={styles.tiles}>
+        {lead && (
+          <PressableScale onPress={() => router.push({ pathname: '/lift/[name]', params: { name: lead.name } })} style={[styles.tile, { backgroundColor: c.card }]}>
+            <Text style={[styles.label, { color: c.muted }]} numberOfLines={1}>
+              {lead.name.toUpperCase()}
+            </Text>
+            <Text style={[styles.tileValue, { color: c.text }]}>
+              {shown(lead.value)}
+              <Text style={[styles.unit, { color: c.muted }]}> {getUnit()}</Text>
+            </Text>
+            <Text style={{ color: lead.change && lead.change > 0 ? c.accent : c.muted, fontSize: 13, fontWeight: '600' }}>
+              {lead.change === null ? 'Estimated max' : lead.change > 0 ? `+${shown(lead.change)} this month` : 'Holding this month'}
+            </Text>
+          </PressableScale>
+        )}
+        <View style={[styles.tile, { backgroundColor: c.card }]}>
+          <Text style={[styles.label, { color: c.muted }]}>WEEK STREAK</Text>
+          <Text style={[styles.tileValue, { color: c.text }]}>
+            <CountUp value={streak} />
+            <Text style={[styles.unit, { color: c.muted }]}> {streak === 1 ? 'week' : 'weeks'}</Text>
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{best > streak ? `Best is ${best}` : 'Your best yet'}</Text>
+        </View>
+      </View>
+
+      <Animated.View entering={FadeInDown.duration(400)} onLayout={(e) => jump('muscle')(e.nativeEvent.layout.y)} style={[styles.card, { backgroundColor: c.card }]}>
+        <Text style={[styles.label, { color: c.muted }]}>MUSCLES THIS WEEK</Text>
+        <Text style={[styles.cardTitle, { color: c.text }]}>{muscleHeadline(muscles, trained)}</Text>
+        <MuscleMap week={muscles} selected={picked} onSelect={setPicked} />
+        {picked ? (
+          <View style={[styles.detail, { borderColor: c.border }]}>
+            <View style={styles.headRow}>
+              <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{muscleName(picked)}</Text>
+              <Text style={{ color: muscles[picked] >= WEEKLY_SET_TARGET[0] ? c.accent : c.muted, fontWeight: '600' }}>
+                {muscles[picked]} {muscles[picked] === 1 ? 'set' : 'sets'} · aim for {WEEKLY_SET_TARGET[0]} to {WEEKLY_SET_TARGET[1]}
+              </Text>
+            </View>
+            {breakdown.length === 0 && <Text style={{ color: c.muted }}>Nothing logged for this muscle in the last 7 days.</Text>}
+            {breakdown.map((b) => (
+              <Pressable key={b.name} onPress={() => router.push({ pathname: '/lift/[name]', params: { name: b.name } })} style={styles.detailRow}>
+                <Text style={{ color: c.text, fontSize: 15 }}>{b.name}</Text>
+                <Text style={{ color: c.muted, fontVariant: ['tabular-nums'] }}>{b.sets} sets ›</Text>
+              </Pressable>
             ))}
           </View>
-        </View>
-      </Section>
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 13 }}>Hard sets in the last 7 days. Tap a muscle to see what hit it.</Text>
+        )}
+      </Animated.View>
 
       <Segmented
         options={[
@@ -259,26 +305,6 @@ export default function Stats() {
           <LineChart key={ls.name} points={ls.points} height={160} scrub onScrub={setScrubLift} format={liftFmt} />
         </Section>
       )}
-
-      <Section title="Muscles" onLayout={jump('muscle')}>
-        <Text style={{ color: c.muted, fontSize: 13 }}>Hard sets in the last 7 days. The shaded zone is the 10 to 20 a week research supports for growth.</Text>
-        {MUSCLES.filter((m) => muscles[m] > 0 || ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'biceps', 'triceps'].includes(m)).map((m) => {
-          const max = 24;
-          return (
-            <View key={m} style={styles.muscleRow}>
-              <Text style={[styles.muscleName, { color: c.text }]}>{cap(m)}</Text>
-              <View style={[styles.track, { backgroundColor: c.ringTrack }]}>
-                <View style={[styles.zone, { left: `${(WEEKLY_SET_TARGET[0] / max) * 100}%`, width: `${((WEEKLY_SET_TARGET[1] - WEEKLY_SET_TARGET[0]) / max) * 100}%`, backgroundColor: c.accent }]} />
-                <Animated.View
-                  entering={FadeInDown.duration(500)}
-                  style={[styles.fill, { width: `${Math.min(1, muscles[m] / max) * 100}%`, backgroundColor: muscles[m] >= WEEKLY_SET_TARGET[0] ? c.accent : c.muted }]}
-                />
-              </View>
-              <Text style={[styles.count, { color: muscles[m] >= WEEKLY_SET_TARGET[0] ? c.accent : c.muted }]}>{muscles[m]}</Text>
-            </View>
-          );
-        })}
-      </Section>
 
       <Section title="Consistency">
         <View style={styles.headRow}>
@@ -389,6 +415,13 @@ const styles = StyleSheet.create({
   insight: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   icon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pr: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, borderRadius: 20, padding: 16, gap: 4 },
+  tileValue: { fontSize: 30, fontWeight: '700', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  pathTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  cardTitle: { fontSize: 19, fontWeight: '700', letterSpacing: -0.3, marginTop: -6 },
+  detail: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 8 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   medals: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
   medal: { width: '33.33%', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
   medalOuter: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },

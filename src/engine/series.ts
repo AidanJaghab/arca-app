@@ -159,3 +159,15 @@ export function muscleInText(text: string): Muscle | null {
   for (const w of text.toLowerCase().split(/[^a-z]+/)) if (MUSCLE_WORDS[w]) return MUSCLE_WORDS[w];
   return null;
 }
+
+export function headlineLift(sessions: Session[], now = new Date()) {
+  const lifts = loggedExercises(sessions).filter((e) => e.unit === 'lb' && e.value !== null);
+  if (!lifts.length) return null;
+  const pick = [...lifts].sort((a, b) => b.sessions - a.sessions || b.last.localeCompare(a.last))[0];
+  const points = liftSeries(sessions, pick.name).points;
+  const latest = Math.max(...points.map((p) => p.value));
+  const cutoff = now.getTime() - 30 * DAY;
+  const before = points.filter((p) => new Date(p.date).getTime() <= cutoff);
+  const base = before.length ? Math.max(...before.map((p) => p.value)) : null;
+  return { name: pick.name, value: latest, change: base === null ? null : latest - base };
+}
