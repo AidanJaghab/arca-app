@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
-import { GREETING, respond } from '@/chat/respond';
+import { GREETING, idleNote, respond } from '@/chat/respond';
 import { haptic } from '@/components/haptics';
 import { Celebration, GrowBar, PressableScale, Pulse, TypingDots } from '@/components/motion';
 import { clock, useRestTimer } from '@/components/rest-timer';
@@ -50,7 +50,8 @@ export default function Chat() {
   const send = (text: string) => {
     const clean = text.trim();
     if (!clean || typing) return;
-    const intro = store.messages.length === 0 ? [GREETING] : [];
+    const closed = store.closeIdle();
+    const intro = [...(store.messages.length === 0 ? [GREETING] : []), ...(closed ? [idleNote(closed)] : [])];
     const { replies, rest } = respond(clean, store);
     store.addMessages([...intro, { from: 'user', text: clean }]);
     setDraft('');
@@ -152,7 +153,7 @@ export default function Chat() {
           </View>
           {previous && (
             <Text style={{ color: c.accentText, opacity: 0.85, fontSize: 13 }} numberOfLines={1}>
-              Last time: {previous.sets.map(setText).join(', ')}
+              Last time: {previous.sets.map((x) => setText(x, current?.anchor.name)).join(', ')}
             </Text>
           )}
           <GrowBar
@@ -174,7 +175,7 @@ export default function Chat() {
           </Text>
           {previous && (
             <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={1}>
-              Last time: {previous.sets.map(setText).join(', ')}
+              Last time: {previous.sets.map((x) => setText(x, current?.anchor.name)).join(', ')}
             </Text>
           )}
         </View>

@@ -94,15 +94,15 @@ export default function Lift() {
         </Text>
       )}
 
-      {last && first && (
+      {last && first && last.est !== null && first.est !== null && (
         <Card title="Estimated max">
           <Text style={{ color: c.text, fontSize: 30, fontWeight: "800" }}>
-            {shown(last.e1rm)} {getUnit()}
+            {shown(last.est)} {getUnit()}
           </Text>
           {history.length > 1 && (
             <Text style={{ color: c.muted }}>
-              {last.e1rm - first.e1rm >= 0 ? "+" : ""}
-              {shown(last.e1rm - first.e1rm)} {getUnit()} since{" "}
+              {last.est - first.est >= 0 ? "+" : ""}
+              {shown(last.est - first.est)} {getUnit()} since{" "}
               {short(first.date)}
             </Text>
           )}

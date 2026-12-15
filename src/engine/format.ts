@@ -1,6 +1,6 @@
 import { lbText } from './coach';
 import type { LoggedSet, Prescription, RepRange } from './types';
-import { findExercise } from './catalog';
+import { findExercise, isBodyweight } from './catalog';
 import { shown, shownLoad } from './units';
 
 export const rangeText = ([lo, hi]: RepRange) => (lo === hi ? `${lo}` : `${lo}-${hi}`);
@@ -14,8 +14,9 @@ export function targetLine(p: Prescription) {
   return `${top} (2 reps left), then ${work}`;
 }
 
-export function setText(s: LoggedSet) {
-  const weight = s.weightLb === 0 ? 'BW' : `${shown(s.weightLb)}`;
+export function setText(s: LoggedSet, name?: string) {
+  const bodyweight = name ? isBodyweight(name) : false;
+  const weight = s.weightLb === 0 ? 'BW' : bodyweight ? `BW+${shown(s.weightLb)}` : `${shown(s.weightLb)}`;
   const tag = s.type === 'warmup' ? 'Warm-up ' : '';
   const rir = s.rir !== undefined ? ` · ${s.rir} left` : '';
   const note = s.note ? ` · ${s.note}` : '';

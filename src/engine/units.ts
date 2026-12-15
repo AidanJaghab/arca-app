@@ -19,3 +19,11 @@ export const toLb = (value: number) => (unit === 'kg' ? value / KG_PER_LB : valu
 export const weightText = (lb: number, load = false) => (lb === 0 ? 'bodyweight' : `${load ? shownLoad(lb) : shown(lb)} ${unit}`);
 
 export const stepText = (lb: number) => (unit === 'kg' ? `${lb >= 10 ? 5 : 2.5} kg` : `${lb} lb`);
+
+let bodyweightLb: number | undefined;
+
+export const setBodyweight = (lb: number | undefined) => {
+  bodyweightLb = lb;
+};
+
+export const getBodyweight = () => bodyweightLb;

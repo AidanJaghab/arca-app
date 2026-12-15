@@ -1,7 +1,7 @@
 import { BARS, isPR, minutesLeft, planDay, planSession, platesPerSide, priorBest, restSeconds, warmupRamp } from '@/engine/coach';
 import { anchorInText, currentPrescription, nextPrescription, setsLogged, suggestDay, targetSets } from '@/engine/flow';
 import { restText, setText, targetLine } from '@/engine/format';
-import { alternatives, exerciseInText, findExercise, splitSwap } from '@/engine/catalog';
+import { alternatives, exerciseInText, exerciseMatch, findExercise, isBodyweight, splitSwap } from '@/engine/catalog';
 import { parseMessage } from '@/engine/parse';
 import { lastNote, plateauFor } from '@/engine/stats';
 import { BARBELL, DAY_LABELS, DAY_TYPES, EMPHASIS_LABELS, TEMPLATES } from '@/engine/program';
@@ -78,11 +78,46 @@ export function respond(input: string, store: Store): Response {
   const open = store.readSessions().find((s) => s.status === 'in_progress');
   const plan = (s: Session) => planSession(s, store.readSessions(), store.readSettings().injuries);
 
-  const resolve = (text: string, s: Session): { p: Prescription; session: Session; added: boolean } | null => {
+  const pending = open?.pendingSwap;
+  if (open && pending) store.setPendingSwap(open.id, undefined);
+
+  const applySwap = (s: Session, name: string, targetName: string) => {
+    const original = Object.entries(s.swaps ?? {}).find(([, to]) => to === name)?.[0] ?? name;
+    if (TEMPLATES[s.dayType].some((a) => a.name === original)) store.swap(s.id, original, targetName);
+    else store.replaceExtra(s.id, name, targetName);
+    const refreshed = store.readSessions().find((x) => x.id === s.id) ?? s;
+    return { session: refreshed, p: plan(refreshed).find((x) => x.anchor.name === targetName) ?? null };
+  };
+
+  type Resolved = { p: Prescription; session: Session; added: boolean; swappedFrom?: string };
+
+  const resolve = (text: string, s: Session): Resolved | { ask: Reply } | null => {
     const prescriptions = plan(s);
     const clean = text.replace(/\bnote:?.*$/i, '');
-    const found = exerciseInText(clean, prescriptions.map((x) => x.anchor.name));
-    if (found) {
+    const match = exerciseMatch(clean, prescriptions.map((x) => x.anchor.name));
+    if (match) {
+      let found = match.exercise;
+      if (match.variant.length > 0) {
+        const variantName = [...match.variant.map((w) => w.charAt(0).toUpperCase() + w.slice(1)), found.name].join(' ');
+        const existing = findExercise(variantName);
+        if (existing) found = existing;
+        else {
+          const setPart = text.match(/\b(?:bw\s*(?:\+\s*\d+(?:\.\d+)?)?\s*[x×]\s*\d+|\d+(?:\.\d+)?\s*[x×]\s*\d+)/i)?.[0] ?? '';
+          const plain = text.replace(new RegExp(`\\b${match.variant.join('\\s+')}\\s+`, 'i'), '').trim();
+          return {
+            ask: arca(`Log it as ${found.name}, or save ${variantName} as its own exercise?`, {
+              actions: [
+                { label: found.name, send: plain },
+                { label: `New: ${variantName}`, send: `new exercise ${variantName}${setPart ? ` ${setPart}` : ''}` },
+              ],
+            }),
+          };
+        }
+      }
+      if (pending && pending !== found.name && prescriptions.some((x) => x.anchor.name === pending)) {
+        const swapped = applySwap(s, pending, found.name);
+        if (swapped.p) return { p: swapped.p, session: swapped.session, added: false, swappedFrom: pending };
+      }
       const hit = prescriptions.find((x) => x.anchor.name === found.name);
       if (hit) return { p: hit, session: s, added: false };
       store.addExtra(s.id, found.name);
@@ -97,9 +132,10 @@ export function respond(input: string, store: Store): Response {
 
   if (open && ['start', 'unknown', 'ambiguous_pull', 'suggest'].includes(intent.kind) && !DAY_ONLY.test(input.trim().toLowerCase())) {
     const r = resolve(input, open);
+    if (r && 'ask' in r) return only(r.ask);
     if (r) {
-      if (!r.added) store.setFocus(open.id, r.p.anchor.name);
-      const lead = r.added ? 'Added to today. ' : r.p.skipped ? `Heads up, this loads your ${r.p.skipped}. ` : '';
+      if (!r.added && !r.swappedFrom) store.setFocus(open.id, r.p.anchor.name);
+      const lead = r.swappedFrom ? `Swapped ${r.swappedFrom} for ${r.p.anchor.name}.\n` : r.added ? 'Added to today. ' : r.p.skipped ? `Heads up, this loads your ${r.p.skipped}. ` : '';
       return only(prompt(r.p, r.session, lead));
     }
   }
@@ -108,6 +144,7 @@ export function respond(input: string, store: Store): Response {
     case 'log': {
       if (!open) return only(noWorkout());
       const r = resolve(intent.text, open);
+      if (r && 'ask' in r) return only(r.ask);
       const current = r ? r.p : currentPrescription(plan(open), open);
       if (!current) return only(arca('All exercises done.', { actions: [{ label: 'Finish workout', send: 'done' }] }));
 
@@ -119,6 +156,16 @@ export function respond(input: string, store: Store): Response {
         loggedAt: new Date().toISOString(),
         ...(intent.warmup ? { type: 'warmup' as const } : {}),
       };
+      if (isBodyweight(current.anchor.name) && !intent.added && set.weightLb > 100) {
+        return only(
+          arca(`${shown(set.weightLb)} ${getUnit()} added to ${current.anchor.name}? For a weighted set type bw+${shown(set.weightLb)}x${set.reps}. For another lift, put its name first.`, {
+            actions: [
+              { label: `${current.anchor.name} BW × ${set.reps}`, send: `bw x ${set.reps}` },
+              { label: `BW+${shown(set.weightLb)} × ${set.reps}`, send: `bw+${shown(set.weightLb)}x${set.reps}` },
+            ],
+          }),
+        );
+      }
       if (intent.warmup) {
         store.logSet(open.id, current.anchor.name, set);
         return only(arca(`${current.anchor.name} ${setText(set)}`));
@@ -221,7 +268,7 @@ export function respond(input: string, store: Store): Response {
       const current = currentPrescription(plan(open), open);
       if (!current) return only(arca('No lift in progress.'));
       const from = current.source
-        ? `\nFrom ${day(current.source.date)}: ${current.source.sets.map(setText).join(', ')}`
+        ? `\nFrom ${day(current.source.date)}: ${current.source.sets.map((x) => setText(x, current.anchor.name)).join(', ')}`
         : '';
       return only(arca(`${current.anchor.name}: ${current.reason}${from}`));
     }
@@ -342,20 +389,42 @@ export function respond(input: string, store: Store): Response {
       const name = subject.anchor.name;
       if (!to) {
         const options = alternatives(name);
-        if (options.length === 0) return only(arca(`Type what you want instead, like "swap ${name} for leg press".`));
-        return only(arca(`Swap ${name} for:`, { actions: options.map((o) => ({ label: o.name, send: `swap ${name} for ${o.name}` })) }));
+        store.setPendingSwap(open.id, name);
+        if (options.length === 0) return only(arca(`What should replace ${name}? Type the exercise name.`));
+        return only(
+          arca(`Swap ${name} for one of these, or type any exercise:`, {
+            actions: options.map((o) => ({ label: o.name, send: `swap ${name} for ${o.name}` })),
+          }),
+        );
       }
       const target = exerciseInText(to);
-      if (!target) return only(arca(`I don't have "${to}". Search the Exercises tab for the exact name.`));
+      if (!target) return only(arca(`I don't have "${to}". Try a different name, or say "new exercise ${to}".`));
       if (target.name === name) return only(prompt(subject, open));
-      const original = Object.entries(open.swaps ?? {}).find(([, to]) => to === name)?.[0] ?? name;
-      if (TEMPLATES[open.dayType].some((a) => a.name === original)) store.swap(open.id, original, target.name);
-      else store.addExtra(open.id, target.name);
-      const refreshed = store.readSessions().find((x) => x.id === open.id) ?? open;
-      const next = plan(refreshed).find((x) => x.anchor.name === target.name);
-      if (!next) return only(arca('Could not swap that.'));
+      const swapped = applySwap(open, name, target.name);
+      if (!swapped.p) return only(arca('Could not swap that.'));
+      const next = swapped.p;
       const fresh = next.basis === 'calibration' || next.basis === 'no_history' || next.basis === 'new_gym';
-      return only(prompt(next, refreshed, `Swapped ${name} for ${target.name}.${fresh ? ' No history on it yet, so start with a calibration set.' : ''}\n`));
+      return only(prompt(next, swapped.session, `Swapped ${name} for ${target.name}.${fresh ? ' No history on it yet, so start with a calibration set.' : ''}\n`));
+    }
+
+    case 'new_exercise': {
+      const base = exerciseInText(intent.name);
+      if (!base) return only(arca(`What is ${intent.name} closest to? Say it like "new exercise ${intent.name}" with a known lift in the name, like "Seated T-Bar Row".`));
+      const name = intent.name.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+      store.addCustomExercise({ name, base: base.name });
+      if (!open) return only(arca(`Saved ${name} as its own exercise. It works like ${base.name} and keeps its own history.`));
+      store.addExtra(open.id, name);
+      if (intent.set) {
+        const set = { weightLb: toLb(intent.set.weightLb), reps: intent.set.reps, loggedAt: new Date().toISOString() };
+        store.logSet(open.id, name, set);
+        const refreshed = store.readSessions().find((x) => x.id === open.id) ?? open;
+        const p = plan(refreshed).find((x) => x.anchor.name === name);
+        const rest = p ? { seconds: store.readSettings().restSeconds ?? Math.round(restSeconds(p) * (store.readSettings().restScale ?? 1)), exercise: name } : undefined;
+        return { replies: [arca(`Saved ${name} as its own exercise.\n${name} ${setText(set, name)} (1/${p ? targetSets(p) : 1})`)], rest };
+      }
+      const refreshed = store.readSessions().find((x) => x.id === open.id) ?? open;
+      const p = plan(refreshed).find((x) => x.anchor.name === name);
+      return only(p ? prompt(p, refreshed, `Saved ${name} as its own exercise.\n`) : arca(`Saved ${name}.`));
     }
 
     case 'rest': {
@@ -424,4 +493,11 @@ export function respond(input: string, store: Store): Response {
         actions: [{ label: 'Help', send: 'help' }],
       }));
   }
+}
+
+export function idleNote(closed: Session): Reply {
+  const day = DAY_LABELS[closed.dayType].split(' (')[0];
+  if (closed.exercises.length === 0) return arca(`Cleared the empty ${day} workout from earlier.`);
+  const at = closed.finishedAt ? new Date(closed.finishedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+  return arca(`Your ${day} workout sat idle for 2 hours, so I closed it at ${at}, right after your last set.`, { summary: { sessionId: closed.id } });
 }

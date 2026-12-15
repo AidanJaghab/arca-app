@@ -1,5 +1,5 @@
-import { e1rm, isPR, working } from './coach';
-import { anchorByName } from './catalog';
+import { e1rm, estMax, isPR, working } from './coach';
+import { anchorByName, isBodyweight } from './catalog';
 import { sameLift } from './matching';
 import { ALL_ANCHORS } from './program';
 import type { Anchor, LoggedSet, Muscle, Session } from './types';
@@ -23,9 +23,10 @@ export function weekStart(d: Date) {
 }
 
 export function weeklyMuscleSets(sessions: Session[], now = new Date()) {
-  const from = weekStart(now).getTime();
+  const from = now.getTime() - 7 * 86400000;
   const counts = Object.fromEntries(MUSCLES.map((m) => [m, 0])) as Record<Muscle, number>;
-  for (const s of done(sessions)) {
+  for (const s of sessions) {
+    if (s.status !== 'completed' && s.status !== 'in_progress') continue;
     if (new Date(s.date).getTime() < from) continue;
     for (const ex of s.exercises) {
       const anchor = anchorFor(ex.name);
@@ -53,21 +54,24 @@ export function weekStreak(sessions: Session[], now = new Date()) {
   return streak;
 }
 
-export type LiftPoint = { date: string; best: LoggedSet; e1rm: number };
+export type LiftPoint = { date: string; best: LoggedSet; e1rm: number; est: number | null; topReps: number };
 
 export function liftHistory(sessions: Session[], anchorName: string): LiftPoint[] {
   const points: LiftPoint[] = [];
   for (const s of [...done(sessions)].reverse()) {
     const sets = s.exercises.filter((e) => sameLift(e.name, anchorName)).flatMap((e) => working(e.sets));
-    const loaded = sets.filter((x) => x.weightLb > 0);
+    const bodyweight = isBodyweight(anchorName);
+    const loaded = bodyweight ? sets : sets.filter((x) => x.weightLb > 0);
     if (loaded.length === 0) continue;
-    const best = loaded.reduce((a, b) => (e1rm(b) > e1rm(a) ? b : a));
-    points.push({ date: s.date, best, e1rm: Math.round(e1rm(best)) });
+    const score = (x: LoggedSet) => (bodyweight ? (x.weightLb + 1) * (1 + x.reps / 30) : e1rm(x));
+    const best = loaded.reduce((a, b) => (score(b) > score(a) ? b : a));
+    const ests = loaded.map((x) => estMax(x, anchorName)).filter((v): v is number => v !== null);
+    points.push({ date: s.date, best, e1rm: Math.round(score(best)), est: ests.length ? Math.max(...ests) : null, topReps: Math.max(...loaded.map((x) => x.reps)) });
   }
   return points;
 }
 
-export type LiftRecord = { anchor: Anchor; best: LoggedSet; e1rm: number; heaviest: number; date: string; sessions: number };
+export type LiftRecord = { anchor: Anchor; best: LoggedSet; e1rm: number; est: number | null; heaviest: number; date: string; sessions: number };
 
 export function personalRecords(sessions: Session[]): LiftRecord[] {
   const out: LiftRecord[] = [];
@@ -82,6 +86,7 @@ export function personalRecords(sessions: Session[]): LiftRecord[] {
       anchor,
       best: top.best,
       e1rm: top.e1rm,
+      est: history.reduce<number | null>((m, h) => (h.est !== null && (m === null || h.est > m) ? h.est : m), null),
       heaviest: Math.max(...history.map((h) => h.best.weightLb)),
       date: top.date,
       sessions: history.length,
@@ -90,9 +95,25 @@ export function personalRecords(sessions: Session[]): LiftRecord[] {
   return out;
 }
 
+export const IDLE_MINUTES = 120;
+
+export function lastActivity(s: Session) {
+  const times = s.exercises.flatMap((e) => e.sets.map((x) => new Date(x.loggedAt).getTime())).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : null;
+}
+
 export function durationMinutes(s: Session) {
   if (!s.finishedAt) return null;
-  return Math.max(1, Math.round((new Date(s.finishedAt).getTime() - new Date(s.date).getTime()) / 60000));
+  const start = new Date(s.date).getTime();
+  const last = lastActivity(s);
+  const end = Math.min(new Date(s.finishedAt).getTime(), last !== null ? last + 3 * 60000 : Infinity);
+  return Math.max(1, Math.round((end - start) / 60000));
+}
+
+export function isIdle(s: Session, now = Date.now()) {
+  if (s.status !== 'in_progress') return false;
+  const last = lastActivity(s) ?? new Date(s.date).getTime();
+  return now - last > IDLE_MINUTES * 60000;
 }
 
 const csvCell = (v: string | number | undefined) => {

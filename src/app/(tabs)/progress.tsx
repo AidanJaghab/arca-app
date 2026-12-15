@@ -256,11 +256,11 @@ export default function Progress() {
             style={({ pressed }) => [styles.listRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }, { opacity: pressed ? 0.6 : 1 }]}>
             <View style={{ flexShrink: 1, gap: 2 }}>
               <Text style={[styles.rowTitle, { color: c.text }]}>{rec.anchor.name}</Text>
-              <Text style={{ color: c.muted }}>Best {setText(rec.best)}</Text>
+              <Text style={{ color: c.muted }}>Best {setText(rec.best, rec.anchor.name)}</Text>
             </View>
             <Text style={[styles.rowValue, { color: c.accent }]}>
-              {shown(rec.e1rm)}
-              <Text style={{ fontSize: 13, color: c.muted }}> {getUnit()}</Text>
+              {rec.est !== null ? shown(rec.est) : rec.best.reps}
+              <Text style={{ fontSize: 13, color: c.muted }}> {rec.est !== null ? getUnit() : 'reps'}</Text>
             </Text>
           </Pressable>
         ))}

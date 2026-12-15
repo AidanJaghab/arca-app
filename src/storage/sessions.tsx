@@ -2,8 +2,10 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 
 import { useAuth } from '@/auth/auth';
 import { setHaptics } from '@/components/haptics';
+import { setCustomExercises, type CustomExercise } from '@/engine/catalog';
+import { isIdle, lastActivity } from '@/engine/stats';
 import type { Area, DayType, Emphasis, LoggedSet, Session } from '@/engine/types';
-import { setUnit, type Unit } from '@/engine/units';
+import { setBodyweight, setUnit, type Unit } from '@/engine/units';
 import { supabase } from '@/lib/supabase';
 
 import { mergeSessions, stamp } from './merge';
@@ -32,6 +34,9 @@ export type Settings = {
   gymEquipment?: Record<string, string[]>;
   pendingMinutes?: number;
   haptics?: boolean;
+  customExercises?: CustomExercise[];
+  name?: string;
+  notifications?: boolean;
 };
 
 type SyncState = { dirty: string[]; deleted: string[]; settings: boolean };
@@ -58,6 +63,10 @@ type Store = {
   finish: (sessionId: string) => void;
   reopen: (sessionId: string) => void;
   addExtra: (sessionId: string, exercise: string) => void;
+  replaceExtra: (sessionId: string, from: string, to: string) => void;
+  addCustomExercise: (exercise: CustomExercise) => void;
+  setPendingSwap: (sessionId: string, from: string | undefined) => void;
+  closeIdle: () => Session | null;
   swap: (sessionId: string, from: string, to: string) => void;
   discard: (sessionId: string) => void;
   addMessages: (messages: Omit<ChatMessage, 'id'>[]) => void;
@@ -80,6 +89,8 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const ready = sessions.ready && chat.ready && settings.ready && sync.ready;
   setUnit(settings.value.units ?? 'lb');
   setHaptics(settings.value.haptics ?? true);
+  setCustomExercises(settings.value.customExercises);
+  setBodyweight(settings.value.bodyweights?.at(-1)?.lb);
 
   const { update: updateSessions, read: readSessions } = sessions;
   const { update: updateSettings, read: readSettings } = settings;
@@ -207,6 +218,31 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       finish: (sessionId) => {
         edit(sessionId, (s) => ({ ...s, status: 'completed', focus: undefined, finishedAt: now() }));
       },
+      addCustomExercise: (exercise) => {
+        const list = [...(readSettings().customExercises ?? []).filter((x) => x.name !== exercise.name), exercise];
+        updateSettings((prev) => ({ ...prev, customExercises: list }));
+        setCustomExercises(list);
+        settingsDirty();
+      },
+      setPendingSwap: (sessionId, from) => {
+        edit(sessionId, (s) => ({ ...s, pendingSwap: from }));
+      },
+      closeIdle: () => {
+        const open = readSessions().find((s) => isIdle(s));
+        if (!open) return null;
+        const last = lastActivity(open);
+        if (last === null) {
+          updateSessions((prev) => prev.filter((s) => s.id !== open.id));
+          updateSync((p) => ({ ...p, dirty: p.dirty.filter((x) => x !== open.id), deleted: [...p.deleted, open.id] }));
+          return { ...open, exercises: [] };
+        }
+        const finishedAt = new Date(last + 2 * 60000).toISOString();
+        edit(open.id, (s) => ({ ...s, status: 'completed', focus: undefined, pendingSwap: undefined, finishedAt }));
+        return { ...open, status: 'completed', finishedAt };
+      },
+      replaceExtra: (sessionId, from, to) => {
+        edit(sessionId, (s) => ({ ...s, extras: [...new Set([...(s.extras ?? []).filter((x) => x !== from), to])], focus: to, pendingSwap: undefined }));
+      },
       addExtra: (sessionId, exercise) => {
         edit(sessionId, (s) => ({ ...s, extras: [...new Set([...(s.extras ?? []), exercise])], focus: exercise }));
       },
@@ -215,7 +251,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
           const swaps = { ...(s.swaps ?? {}) };
           if (from === to) delete swaps[from];
           else swaps[from] = to;
-          return { ...s, swaps, focus: to };
+          return { ...s, swaps, focus: to, pendingSwap: undefined };
         });
       },
       reopen: (sessionId) => {

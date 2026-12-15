@@ -44,7 +44,7 @@ export default function Workout() {
         `${title} on Arca`,
         `${sets} sets${minutes ? ` in ${minutes} min` : ""}`,
         ...session.exercises.map(
-          (e) => `${e.name}: ${working(e.sets).map(setText).join(", ")}`,
+          (e) => `${e.name}: ${working(e.sets).map((x) => setText(x, e.name)).join(", ")}`,
         ),
       ].join("\n"),
     });

@@ -57,6 +57,7 @@ export type Session = {
   swaps?: Record<string, string>;
   equipment?: string[];
   timebox?: { minutes: number; from: string };
+  pendingSwap?: string;
   gym?: string;
   updatedAt?: string;
   finishedAt?: string;

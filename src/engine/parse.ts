@@ -1,7 +1,8 @@
 import type { Area, DayType } from './types';
 
 export type Intent =
-  | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string; warmup?: boolean }
+  | { kind: 'log'; weightLb: number; reps: number; rir?: number; note?: string; text: string; warmup?: boolean; added?: boolean }
+  | { kind: 'new_exercise'; name: string; set?: { weightLb: number; reps: number } }
   | { kind: 'warmup' }
   | { kind: 'bodyweight'; value: number }
   | { kind: 'start'; dayType: DayType }
@@ -67,7 +68,7 @@ export function detectDay(text: string): DayType | 'ambiguous_pull' | null {
 
 const SET = /(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)?\s*(?:x|×|\*|for|by)\s*(\d+)(?:\s*reps?)?/i;
 const SET_REVERSED = /(\d+)\s*reps?\s*(?:at|@|with)\s*(\d+(?:\.\d+)?)/i;
-const BODYWEIGHT = /\b(?:bw|bodyweight)\s*(?:x|×|\*|for)\s*(\d+)/i;
+const BODYWEIGHT = /\b(?:bw|bodyweight)\s*(?:\+\s*(\d+(?:\.\d+)?)\s*(?:lbs?|kg)?\s*)?(?:x|×|\*|for)\s*(\d+)/i;
 const RIR = /(?:\brir\s*(\d+))|(?:(\d+)\s*(?:reps?\s*)?(?:left|in (?:the )?tank|rir)\b)/i;
 const NOTE = /\bnote:?\s*(.+)$/i;
 
@@ -79,8 +80,8 @@ function parseSet(text: string): Intent | null {
   const fwd = text.match(SET);
   const rev = text.match(SET_REVERSED);
   if (bw) {
-    weightLb = 0;
-    reps = Number(bw[1]);
+    weightLb = bw[1] ? Number(bw[1]) : 0;
+    reps = Number(bw[2]);
     rest = text.replace(bw[0], ' ');
   } else if (rev) {
     weightLb = Number(rev[2]);
@@ -102,13 +103,21 @@ function parseSet(text: string): Intent | null {
   const rirValue = rirMatch ? Number(rirMatch[1] ?? rirMatch[2]) : undefined;
   const rir = rirValue !== undefined && rirValue <= 10 ? rirValue : undefined;
 
-  return { kind: 'log', weightLb, reps, rir, note, text };
+  const added = Boolean(bw?.[1]) || /(^|\s)\+\s*\d/.test(text);
+  return { kind: 'log', weightLb, reps, rir, note, text, ...(added ? { added } : {}) };
 }
 
 export function parseMessage(input: string): Intent {
   const text = input.trim();
   const t = text.toLowerCase();
   if (!t) return { kind: 'unknown' };
+
+  const created = text.match(/^(?:new|create|save) exercise:?\s+(.+)$/i);
+  if (created) {
+    const set = parseSet(created[1]);
+    const name = created[1].replace(SET, '').replace(BODYWEIGHT, '').trim();
+    return { kind: 'new_exercise', name, ...(set && set.kind === 'log' ? { set: { weightLb: set.weightLb, reps: set.reps } } : {}) };
+  }
 
   const warm = text.match(/^(?:w|wu|warm ?-?up)[:\s]+(.+)$/i);
   if (warm) {

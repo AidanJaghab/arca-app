@@ -1,4 +1,4 @@
-import { anchorByName, availableSwap, findExercise, hasEquipment } from './catalog';
+import { anchorByName, availableSwap, findExercise, hasEquipment, isBodyweight } from './catalog';
 import { sameLift } from './matching';
 import {
   CALIBRATION_RANGES,
@@ -10,7 +10,7 @@ import {
   TEMPLATES,
 } from './program';
 import type { Anchor, Area, DayType, Emphasis, LoggedSet, Prescription, Session } from './types';
-import { getUnit, stepText, weightText } from './units';
+import { getBodyweight, getUnit, stepText, weightText } from './units';
 
 type Actual = { date: string; emphasis: Emphasis; sets: LoggedSet[] };
 
@@ -236,6 +236,17 @@ export function restSeconds(p: Prescription) {
 }
 
 export const e1rm = (s: LoggedSet) => s.weightLb * (1 + s.reps / 30);
+
+export const REP_CUTOFF = 12;
+
+export function estMax(s: LoggedSet, name: string): number | null {
+  if (s.reps > REP_CUTOFF) return null;
+  if (isBodyweight(name)) {
+    const bw = getBodyweight();
+    return bw ? Math.round((bw + s.weightLb) * (1 + s.reps / 30)) : null;
+  }
+  return s.weightLb > 0 ? Math.round(e1rm(s)) : null;
+}
 
 export function priorBest(sessions: Session[], anchorName: string, before: string): LoggedSet | null {
   let best: LoggedSet | null = null;

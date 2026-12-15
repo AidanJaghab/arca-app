@@ -32,7 +32,7 @@ describe('workout summary', () => {
     const s = sessionSummary(today, [old, today]);
     expect(s.sets).toBe(3);
     expect(s.volumeLb).toBe(245 * 5 + 235 * 5);
-    expect(s.minutes).toBe(52);
+    expect(s.minutes).toBe(33);
     expect(s.exercises).toBe(2);
   });
 

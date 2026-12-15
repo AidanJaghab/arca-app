@@ -407,9 +407,26 @@ export const CATALOG: Exercise[] = ROWS.trim()
     };
   });
 
-export function findExercise(name: string): Exercise | null {
-  return CATALOG.find((e) => sameLift(e.name, name)) ?? null;
+export type CustomExercise = { name: string; base: string };
+
+let customs: Exercise[] = [];
+
+export function setCustomExercises(list: CustomExercise[] = []) {
+  customs = list
+    .map((c): Exercise | null => {
+      const base = CATALOG.find((e) => sameLift(e.name, c.base));
+      return base ? { ...base, name: c.name, aliases: [] } : null;
+    })
+    .filter((e): e is Exercise => e !== null);
 }
+
+export const allExercises = () => [...CATALOG, ...customs];
+
+export function findExercise(name: string): Exercise | null {
+  return allExercises().find((e) => sameLift(e.name, name)) ?? null;
+}
+
+export const isBodyweight = (name: string) => findExercise(name)?.equipment === 'bodyweight';
 
 const GYM_SPECIFIC: Equipment[] = ['machine', 'plate_loaded', 'cable', 'smith'];
 const BIG_JUMPS: Pattern[] = ['hinge', 'squat', 'olympic'];
@@ -439,33 +456,53 @@ export function anchorByName(name: string): Anchor | null {
 const words = (s: string) => s.toLowerCase().replace(/'/g, '').split(/[^a-z0-9]+/).filter(Boolean);
 const stem = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
-const PHRASES = CATALOG.flatMap((e) =>
-  [e.name, ...e.aliases].map((p) => ({ exercise: e, words: words(p).map(stem) })),
+const BASE_PHRASES = CATALOG.flatMap((e) => [e.name, ...e.aliases].map((p) => ({ exercise: e, words: words(p).map(stem) })));
+
+const phrases = () => [...BASE_PHRASES, ...customs.map((e) => ({ exercise: e, words: words(e.name).map(stem) }))];
+
+const NOT_VARIANT = new Set(
+  'x lb lbs kg rep reps set sets for the a an my i did do on at with and then of to now next just left in tank rir rpe bw bodyweight add log swap replace instead warm warmup w wu up felt easy hard heavy light good today more one two three some new exercise show what how note please also last time'.split(' '),
 );
 
-export function exerciseInText(text: string, prefer: string[] = []): Exercise | null {
-  const said = words(text).map(stem);
-  const has = (seq: string[]) => {
+export function exerciseMatch(text: string, prefer: string[] = []): { exercise: Exercise; variant: string[] } | null {
+  const raw = words(text.replace(/\bnote:?.*$/i, ''));
+  const said = raw.map(stem);
+  const at = (seq: string[]) => {
     for (let i = 0; i + seq.length <= said.length; i++) {
-      if (seq.every((w, j) => said[i + j] === w)) return true;
+      if (seq.every((w, j) => said[i + j] === w)) return i;
     }
-    return false;
+    return -1;
   };
-  let best: { exercise: Exercise; size: number } | null = null;
-  for (const p of PHRASES) {
-    if (p.words.length === 0 || !has(p.words)) continue;
+  let best: { exercise: Exercise; size: number; index: number } | null = null;
+  for (const p of phrases()) {
+    if (p.words.length === 0) continue;
+    const index = at(p.words);
+    if (index < 0) continue;
     const better =
       !best ||
       p.words.length > best.size ||
       (p.words.length === best.size && prefer.includes(p.exercise.name) && !prefer.includes(best.exercise.name));
-    if (better) best = { exercise: p.exercise, size: p.words.length };
+    if (better) best = { exercise: p.exercise, size: p.words.length, index };
   }
-  return best?.exercise ?? null;
+  if (!best) return null;
+  const variant: string[] = [];
+  for (let i = best.index - 1; i >= 0 && variant.length < 3; i--) {
+    const w = raw[i];
+    if (/\d/.test(w) || NOT_VARIANT.has(w)) break;
+    variant.unshift(w);
+  }
+  return { exercise: best.exercise, variant };
 }
+
+export function exerciseInText(text: string, prefer: string[] = []): Exercise | null {
+  return exerciseMatch(text, prefer)?.exercise ?? null;
+}
+
+export const titleCase = (s: string) => s.replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bT Bar\b/g, 'T-Bar').replace(/\bEz\b/g, 'EZ');
 
 export function searchExercises(query: string, filters: { muscle?: Muscle; equipment?: Equipment } = {}) {
   const q = words(query).map(stem);
-  return CATALOG.filter((e) => {
+  return allExercises().filter((e) => {
     if (filters.muscle && !e.muscles.includes(filters.muscle)) return false;
     if (filters.equipment && e.equipment !== filters.equipment) return false;
     if (q.length === 0) return true;
